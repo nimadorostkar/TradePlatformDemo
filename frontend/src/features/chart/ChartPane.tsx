@@ -110,7 +110,7 @@ function readPalette(): Palette {
     border: token('--border-strong', '#2b3442'),
     up: token('--positive', '#22c55e'),
     down: token('--negative', '#ef4444'),
-    brand: token('--brand-primary', '#3366ee'),
+    brand: token('--brand-primary', '#db145c'),
   };
 }
 

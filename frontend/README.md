@@ -129,11 +129,10 @@ feature works.
 
 ## Branding
 
-The built-in identity is **FirstFX**: the assets in `public/brand/` (extracted
-from the brand's vector artwork) are the wordmark + "SET TO GO" lockup on the
-sign-in screen, the bare wordmark in the header, the F monogram in the loader
-and a blue tile as the favicon. Each mark ships in a white-on-dark and a
-navy-on-light colourway; `BrandLogo` picks one from `<html data-theme>`, so a
+The built-in identity is **XFIV**: the assets in `public/brand/` (from
+xfiv.com's artwork) are the XFIV wordmark on the sign-in screen and in the
+header, the X mark in the loader and a black X tile as the favicon. Each mark
+ships in a white-on-dark and a dark-on-light colourway; `BrandLogo` picks one from `<html data-theme>`, so a
 theme switch re-colours the logo without a reload.
 
 One build serves multiple brokers. Set `VITE_BRAND_CONFIG_URL` to a JSON

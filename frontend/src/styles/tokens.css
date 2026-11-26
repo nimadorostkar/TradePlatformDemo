@@ -62,15 +62,15 @@
   --negative-wash: rgb(var(--negative-rgb) / 7%);
   --negative-notice: rgb(var(--negative-rgb) / 12%);
 
-  /* 51 102 238 = #3366ee: white text on the primary button reads 4.91:1,
-     where the old 55 114 255 sat at 4.19:1 — below AA on the single most
-     important control in the product (HGH-04). Same hue, slightly deeper. */
-  --brand-primary-rgb: 51 102 238;
+  /* 219 20 92 = #db145c, XFIV's pink deepened from #ff216f: white text on
+     the primary button reads 4.92:1, where xfiv.com's own shade sits at
+     3.68:1 — below AA on the single most important control (HGH-04). */
+  --brand-primary-rgb: 219 20 92;
   --brand-primary: rgb(var(--brand-primary-rgb));
-  --brand-secondary: #6c8cff;
+  --brand-secondary: #fb94a7;
   --brand-primary-contrast: #ffffff;
 
-  --focus-ring: #7aa2ff;
+  --focus-ring: #ff7aa5;
 
   --shadow-panel: 0 8px 24px rgb(0 0 0 / 45%);
 }
@@ -111,12 +111,12 @@
   --negative-wash: rgb(var(--negative-rgb) / 6%);
   --negative-notice: rgb(var(--negative-rgb) / 10%);
 
-  --brand-primary-rgb: 47 95 224;
+  --brand-primary-rgb: 219 20 92;
   --brand-primary: rgb(var(--brand-primary-rgb));
-  --brand-secondary: #4a76ea;
+  --brand-secondary: #e8457f;
   --brand-primary-contrast: #ffffff;
 
-  --focus-ring: #2f5fe0;
+  --focus-ring: #db145c;
 
   --shadow-panel: 0 4px 16px rgb(15 26 43 / 12%);
 }

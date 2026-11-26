@@ -93,9 +93,8 @@ export function SignInScreen() {
     <div className="flex h-full items-center justify-center bg-[var(--background-primary)] p-4">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          {/* The full lockup (wordmark + tagline). It already spells the
-              platform name, so the heading is only shown when the asset
-              could not load. */}
+          {/* The full logo. It already spells the platform name, so the
+              heading is only shown when the asset could not load. */}
           <BrandLogo
             variant="full"
             className="mx-auto mb-3 h-11 w-auto"

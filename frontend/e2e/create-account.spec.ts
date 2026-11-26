@@ -31,9 +31,9 @@ async function installBrokerBrand(page: Page): Promise<void> {
       json: {
         brokerName: 'Broker',
         platformName: 'Broker Terminal',
-        logoUrl: '/brand/firstfx-lockup-on-dark.svg',
-        primaryColor: '#3366ee',
-        secondaryColor: '#6c8cff',
+        logoUrl: '/brand/xfiv-wordmark-on-dark.svg',
+        primaryColor: '#db145c',
+        secondaryColor: '#fb94a7',
         createAccountUrl: CREATE_ACCOUNT_URL,
       },
     }),

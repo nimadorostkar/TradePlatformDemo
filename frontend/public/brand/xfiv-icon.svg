@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 62.03 62.03">
+  <!-- XFIV mark: black rounded square, white X, light inner stroke so the edge stays visible on dark browser tabs. -->
+  <rect x="1.6" y="1.6" width="58.83" height="58.83" rx="10.4" ry="10.4" fill="#000" stroke="#fff" stroke-opacity=".45" stroke-width="3.2"/>
+  <g fill="#fff">
+    <path d="M27.68,39.38l-6.28,8.21h-8.06l12.61-16.48L13.19,14.43h8.06l6.43,8.4c3.72,4.87,3.72,11.68,0,16.55Z"/>
+    <path d="M48.84,14.43l-8.1,10.59c-1.01,1.32-2.55,2.08-4.21,2.08-1.57,0-3.02-.67-4.03-1.86l8.27-10.8h8.06Z"/>
+    <path d="M48.69,47.59h-8.06l-8.13-10.62c.5-.59,1.12-1.06,1.8-1.37.69-.32,1.45-.48,2.23-.48,1.66,0,3.2.75,4.2,2.08l7.96,10.4Z"/>
+  </g>
+</svg>

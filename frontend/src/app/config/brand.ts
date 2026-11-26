@@ -6,7 +6,7 @@ import { z } from 'zod';
  * The same build serves multiple brokers/environments: branding is fetched
  * from `VITE_BRAND_CONFIG_URL` at startup and validated before any of it
  * touches the DOM. If the fetch or validation fails we fall back to the safe
- * built-in FirstFX identity rather than rendering a half-branded terminal.
+ * built-in XFIV identity rather than rendering a half-branded terminal.
  */
 
 /** Only http(s) links are accepted; `javascript:` and `data:` are rejected. */
@@ -71,23 +71,23 @@ export type BrandConfig = z.infer<typeof brandConfigSchema>;
  * Production fallback used when no runtime brand document is configured.
  */
 export const DEFAULT_BRAND: BrandConfig = {
-  brokerName: 'FirstFX',
-  platformName: 'FirstFX',
-  // The FirstFX identity (public/brand/): wordmark + "SET TO GO" tagline on
-  // the sign-in screen, the bare wordmark in the header, the F monogram in
-  // the loader and a blue tile for the favicon (legible on any tab colour).
-  logoUrl: '/brand/firstfx-lockup-on-dark.svg',
-  logoUrlOnLight: '/brand/firstfx-lockup.svg',
-  compactLogoUrl: '/brand/firstfx-wordmark-on-dark.svg',
-  compactLogoUrlOnLight: '/brand/firstfx-wordmark.svg',
-  markUrl: '/brand/firstfx-mark-on-dark.svg',
-  markUrlOnLight: '/brand/firstfx-mark.svg',
-  faviconUrl: '/brand/firstfx-icon.svg',
-  // #3366ee, not the old #3772ff: white button text on this colour measures
-  // 4.91:1 where the old value sat at 4.19:1, below WCAG AA on the primary
-  // call to action in both themes (HGH-04). Matches the token default.
-  primaryColor: '#3366ee',
-  secondaryColor: '#6c8cff',
+  brokerName: 'XFIV',
+  platformName: 'XFIV',
+  // The XFIV identity (public/brand/, from xfiv.com): the XFIV wordmark on
+  // the sign-in screen and in the header, the X mark in the loader and a
+  // black X tile for the favicon (legible on any tab colour).
+  logoUrl: '/brand/xfiv-wordmark-on-dark.svg',
+  logoUrlOnLight: '/brand/xfiv-wordmark.svg',
+  compactLogoUrl: '/brand/xfiv-wordmark-on-dark.svg',
+  compactLogoUrlOnLight: '/brand/xfiv-wordmark.svg',
+  markUrl: '/brand/xfiv-mark-on-dark.svg',
+  markUrlOnLight: '/brand/xfiv-mark.svg',
+  faviconUrl: '/brand/xfiv-icon.svg',
+  // XFIV's pink, deepened from xfiv.com's #ff216f (3.68:1 under white text)
+  // to #db145c, where white button text measures 4.92:1 — WCAG AA on the
+  // primary call to action in both themes (HGH-04). Matches the token default.
+  primaryColor: '#db145c',
+  secondaryColor: '#fb94a7',
   legalLinks: [],
   // No outbound links by default: the built-in identity belongs to no broker,
   // so there is nowhere truthful to send a visitor. A deployment enables
