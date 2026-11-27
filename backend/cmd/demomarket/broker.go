@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -1358,6 +1359,60 @@ func (b *demoBroker) Balance(login int64, amount float64, comment string) string
 	b.credit(a, amount)
 	b.deal(a, &deal{Login: login, Action: 2, Entry: 0, Profit: round2(amount), TimeMsc: time.Now().UnixMilli(), Comment: comment})
 	return fmt.Sprintf(`{"retcode":"0 Done","answer":{"Login":"%d","Balance":%s}}`, login, ftoa(a.Balance, 2))
+}
+
+var (
+	errBrokerNoAccount = errors.New("the trading account was not found")
+	errBrokerNoMoney   = errors.New("not enough free margin on the account")
+)
+
+// BalanceOnce is Balance made safe to repeat. Each step of a money operation
+// carries its own comment ("Deposit op:17", "Transfer op:18:in"); when the
+// account already holds a balance deal with that comment the step was taken
+// before, so nothing moves and that deal's ticket comes back. Looking up
+// and applying happen under one lock, so two attempts at the same step can
+// never both apply it.
+func (b *demoBroker) BalanceOnce(login int64, amount float64, comment string) (int64, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	a, ok := b.acct(login)
+	if !ok {
+		return 0, errBrokerNoAccount
+	}
+	if d := balanceDeal(a, comment); d != nil {
+		return d.Ticket, nil
+	}
+	if amount < 0 && b.summarize(a).MarginFree+amount < 0 {
+		return 0, errBrokerNoMoney
+	}
+	b.credit(a, amount)
+	d := &deal{Login: login, Action: 2, Entry: 0, Profit: round2(amount), TimeMsc: time.Now().UnixMilli(), Comment: comment}
+	b.deal(a, d)
+	return d.Ticket, nil
+}
+
+// DealByComment reports the balance deal a money operation's step left, if
+// it got that far.
+func (b *demoBroker) DealByComment(login int64, comment string) (int64, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	a, ok := b.acct(login)
+	if !ok {
+		return 0, false
+	}
+	if d := balanceDeal(a, comment); d != nil {
+		return d.Ticket, true
+	}
+	return 0, false
+}
+
+func balanceDeal(a *account, comment string) *deal {
+	for i := len(a.Deals) - 1; i >= 0; i-- {
+		if d := a.Deals[i]; d.Action == 2 && d.Comment == comment {
+			return d
+		}
+	}
+	return nil
 }
 
 // PositionCount answers /api/position/get_total.

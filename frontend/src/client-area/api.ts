@@ -58,6 +58,111 @@ export interface ClientTransaction {
   createdAt: string;
 }
 
+/** Where money moves from or to: the wallet, a trading account, or outside the firm. */
+export type MoneyEndpoint = 'wallet' | 'external' | `login:${string}`;
+
+export type OperationStatus = 'pending' | 'applied' | 'failed' | 'rejected' | 'cancelled';
+
+export interface Allocation {
+  method: 'card' | 'bank';
+  label: string;
+  amount: number;
+}
+
+export interface MoneyOperation {
+  id: number;
+  reference: string;
+  kind: 'deposit' | 'withdrawal' | 'transfer';
+  status: OperationStatus;
+  /** checkout | wire | broker | broker_in | review, or '' once finished. */
+  phase: string;
+  title: string;
+  /** What is happening now, in words. */
+  stage: string;
+  amount: number;
+  fee: number;
+  net: number;
+  currency: string;
+  method: string;
+  source: MoneyEndpoint;
+  target: MoneyEndpoint;
+  virtual: boolean;
+  failure: string;
+  createdAt: string;
+  updatedAt: string;
+  dueAt: string | null;
+  allocations: Allocation[];
+  card?: string;
+  landedIn?: string;
+  /** Card deposits waiting for payment: the hosted checkout, under the CRM base URL. */
+  checkoutPath?: string;
+  /** Wire deposits waiting for the transfer: where to send it. */
+  wire?: Record<'beneficiary' | 'iban' | 'bic' | 'bank' | 'reference', string>;
+}
+
+export interface WalletEntry {
+  id: number;
+  opId: number;
+  reference: string;
+  account: 'wallet' | 'hold' | 'bonus';
+  amount: number;
+  currency: string;
+  createdAt: string;
+  kind?: MoneyOperation['kind'];
+  description?: string;
+}
+
+export interface WalletSummary {
+  currency: string;
+  available: number;
+  held: number;
+  bonus: number;
+  total: number;
+  pendingOperations: number;
+  entries: WalletEntry[];
+}
+
+export interface PaymentMethod {
+  id: string;
+  name: string;
+  description: string;
+  min: number;
+  max: number;
+  feeFixed: number;
+  feePercent: number;
+  timing: string;
+  testMode: boolean;
+}
+
+export interface PaymentMethods {
+  deposit: PaymentMethod[];
+  withdrawal: PaymentMethod[];
+  /** How much more may be deposited at the current verification level; null for no limit. */
+  depositRemaining: number | null;
+  withdrawalReviewSeconds: number;
+}
+
+export interface WithdrawalPreview {
+  amount: number;
+  fee: number;
+  allocations: Allocation[];
+  needsBankAccount: boolean;
+  bankAmount?: number;
+  message?: string;
+}
+
+export interface BankAccount {
+  id: number;
+  holder: string;
+  bankName: string;
+  last4: string;
+  label: string;
+  status: 'pending' | 'verified' | 'rejected';
+  reason: string;
+  createdAt: string;
+  verifiedAt: string | null;
+}
+
 export type StepStatus = 'unverified' | 'pending' | 'verified';
 
 export interface VerificationStep {
@@ -184,6 +289,7 @@ export class ClientAreaApi {
       signal?: AbortSignal;
       auth?: boolean;
       stepUp?: string;
+      idempotencyKey?: string;
     } = {},
   ): Promise<T> {
     try {
@@ -217,10 +323,14 @@ export class ClientAreaApi {
       signal?: AbortSignal;
       auth?: boolean;
       stepUp?: string;
+      idempotencyKey?: string;
     },
   ): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (init.stepUp) headers['X-Step-Up'] = init.stepUp;
+    // The same key on a retry (and on the repeat after a step-up) makes the
+    // CRM answer with the operation it already created.
+    if (init.idempotencyKey) headers['Idempotency-Key'] = init.idempotencyKey;
     if (init.body !== undefined) headers['Content-Type'] = 'application/json';
     if (init.auth !== false) {
       const crmToken = this.tokens.get()?.crmToken;
@@ -442,25 +552,82 @@ export class ClientAreaApi {
     });
   }
 
-  deposit(input: { login: string; amount: number; method: string }) {
-    return this.request<{ transaction: ClientTransaction; balance: number }>(
-      '/client-api/deposit',
+  wallet(signal?: AbortSignal) {
+    return this.request<WalletSummary>('/client-api/wallet', { signal });
+  }
+
+  paymentMethods(signal?: AbortSignal) {
+    return this.request<PaymentMethods>('/client-api/payment-methods', { signal });
+  }
+
+  operations(signal?: AbortSignal) {
+    return this.request<MoneyOperation[]>('/client-api/operations?limit=200', { signal });
+  }
+
+  operation(id: number, signal?: AbortSignal) {
+    return this.request<MoneyOperation>(`/client-api/operations/${id}`, { signal });
+  }
+
+  /** A deposit to the wallet or an account; card deposits return a checkout to send the client to. */
+  createDeposit(
+    input: { amount: number; method: string; target: string; returnPath: string },
+    idempotencyKey: string,
+  ) {
+    return this.request<MoneyOperation>('/client-api/deposits', {
+      method: 'POST',
+      body: input,
+      idempotencyKey,
+    });
+  }
+
+  previewWithdrawal(input: { amount: number; source: string }, signal?: AbortSignal) {
+    return this.request<WithdrawalPreview>('/client-api/withdrawals/preview', {
+      method: 'POST',
+      body: input,
+      signal,
+    });
+  }
+
+  createWithdrawal(input: { amount: number; source: string }, idempotencyKey: string) {
+    return this.request<MoneyOperation>('/client-api/withdrawals', {
+      method: 'POST',
+      body: input,
+      idempotencyKey,
+    });
+  }
+
+  cancelWithdrawal(id: number) {
+    return this.request<MoneyOperation>(`/client-api/withdrawals/${id}/cancel`, {
+      method: 'POST',
+    });
+  }
+
+  createTransfer(
+    input: { source: string; target: string; amount: number },
+    idempotencyKey: string,
+  ) {
+    return this.request<MoneyOperation>('/client-api/transfers', {
+      method: 'POST',
+      body: input,
+      idempotencyKey,
+    });
+  }
+
+  bankAccounts(signal?: AbortSignal) {
+    return this.request<BankAccount[]>('/client-api/bank-accounts', { signal });
+  }
+
+  addBankAccount(input: { holder: string; iban: string; bankName: string }) {
+    return this.request<BankAccount & { withdrawalsHeldUntil: string | null }>(
+      '/client-api/bank-accounts',
       { method: 'POST', body: input },
     );
   }
 
-  withdraw(input: { login: string; amount: number; method: string }) {
-    return this.request<{ transaction: ClientTransaction; balance: number }>(
-      '/client-api/withdraw',
-      { method: 'POST', body: input },
-    );
-  }
-
-  transfer(input: { from: string; to: string; amount: number }) {
-    return this.request<{ transactions: ClientTransaction[]; balances: Record<string, number> }>(
-      '/client-api/transfer',
-      { method: 'POST', body: input },
-    );
+  removeBankAccount(id: number) {
+    return this.request<{ removed: boolean }>(`/client-api/bank-accounts/${id}`, {
+      method: 'DELETE',
+    });
   }
 
   transactions(signal?: AbortSignal) {

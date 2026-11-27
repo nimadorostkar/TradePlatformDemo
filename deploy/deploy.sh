@@ -162,6 +162,12 @@ if ! grep -q '^SECURITY_KEY=.\{64,\}' .env; then
   printf 'SECURITY_KEY=%s\n' "\$(openssl rand -hex 32)" >> .env
   echo "  SECURITY_KEY created"
 fi
+# The payment provider's webhook secret: also made once and kept.
+if ! grep -q '^PSP_WEBHOOK_SECRET=.\{64,\}' .env; then
+  sed -i '/^PSP_WEBHOOK_SECRET=/d' .env
+  printf 'PSP_WEBHOOK_SECRET=%s\n' "\$(openssl rand -hex 32)" >> .env
+  echo "  PSP_WEBHOOK_SECRET created"
+fi
 upsert .env WEBAUTHN_RP_ID '$WEBAUTHN_RP_ID'
 upsert .env WEBAUTHN_ORIGINS '$WEBAUTHN_ORIGINS'
 upsert .env PORTAL_URL '$PORTAL_URL'

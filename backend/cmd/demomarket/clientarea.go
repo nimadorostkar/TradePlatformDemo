@@ -1,17 +1,15 @@
 package main
 
 // The client area ("personal area") API: what a trader manages outside the
-// terminal — their trading accounts, deposits, withdrawals and transfers,
-// the transaction history, and the verification steps that unlock limits.
-// All routes take the CRM bearer token; every account is checked to belong
-// to the caller. Money here is demo money: deposits are credited instantly
-// from nowhere, withdrawals vanish, and both are recorded like the real
-// thing so the history reads the way a trader expects.
+// terminal — their trading accounts, the transaction history, and the
+// verification steps that unlock limits. The wallet, deposits, withdrawals
+// and transfers are in payments.go, on the ledger in ledger_store.go. All
+// routes take the CRM bearer token; every account is checked to belong to
+// the caller.
 
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"strconv"
@@ -52,20 +50,6 @@ var leverageChoices = []int{50, 100, 200, 500, 1000, 2000}
 func validLeverage(lev int) bool {
 	for _, c := range leverageChoices {
 		if c == lev {
-			return true
-		}
-	}
-	return false
-}
-
-// depositMethods and withdrawalMethods are the "payment systems" the demo
-// offers. Nothing moves anywhere; the names make the history readable.
-var depositMethods = []string{"Bank card", "Bank transfer", "Skrill", "Neteller", "USDT (TRC20)", "Bitcoin"}
-var withdrawalMethods = []string{"Bank card", "Bank transfer", "Skrill", "Neteller", "USDT (TRC20)", "Bitcoin"}
-
-func validMethod(method string, choices []string) bool {
-	for _, c := range choices {
-		if c == method {
 			return true
 		}
 	}
@@ -209,22 +193,6 @@ func maxf(a, b float64) float64 {
 	return b
 }
 
-// depositedTotal sums the user's deposits into real accounts, which is what
-// the verification limits cap. Demo top-ups do not count.
-func depositedTotal(txs []Transaction, accounts map[int64]Account) float64 {
-	var sum float64
-	for _, t := range txs {
-		if t.Kind != "deposit" {
-			continue
-		}
-		if a, ok := accounts[t.Login]; ok && a.Kind == accountKindDemo {
-			continue
-		}
-		sum += t.Amount
-	}
-	return sum
-}
-
 // ── Handlers ────────────────────────────────────────────────────────────────
 
 type clientArea struct {
@@ -232,7 +200,10 @@ type clientArea struct {
 	broker *demoBroker
 	// sec gates withdrawals (hold, step-up) and keeps the activity log; nil
 	// only in tests that exercise the money paths alone.
-	sec    *securityService
+	sec *securityService
+	// pay runs the wallet, deposits, withdrawals and transfers
+	// (payments.go); nil only in tests without the security service.
+	pay    *payments
 	write  func(w http.ResponseWriter, status int, v any)
 	bearer func(r *http.Request) string
 }
@@ -305,7 +276,7 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 		c.write(w, http.StatusOK, map[string]any{
 			"types": accountTypes, "leverages": leverageChoices, "currencies": []string{"USD"},
 			"demoStartBalance": demoStartBalance,
-			"depositMethods":   depositMethods, "withdrawalMethods": withdrawalMethods,
+			"depositMethods":   methodNames(depositPayMethods), "withdrawalMethods": methodNames([]payMethod{withdrawalPayMethod}),
 		})
 	})
 
@@ -404,15 +375,9 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 		c.write(w, http.StatusOK, map[string]bool{"changed": true})
 	})
 
-	mux.HandleFunc("/client-api/deposit", func(w http.ResponseWriter, r *http.Request) {
-		c.money(w, r, "deposit")
-	})
-	mux.HandleFunc("/client-api/withdraw", func(w http.ResponseWriter, r *http.Request) {
-		c.money(w, r, "withdrawal")
-	})
-	mux.HandleFunc("/client-api/transfer", func(w http.ResponseWriter, r *http.Request) {
-		c.money(w, r, "transfer")
-	})
+	if c.pay != nil {
+		c.pay.mount(mux, c)
+	}
 
 	mux.HandleFunc("/client-api/transactions", func(w http.ResponseWriter, r *http.Request) {
 		u, ok := c.auth(w, r)
@@ -516,197 +481,10 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 }
 
 func (c *clientArea) writeVerification(w http.ResponseWriter, r *http.Request, u *User) {
-	txs, err := c.users.Transactions(r.Context(), u.ID, 500)
+	deposited, err := c.users.DepositedTotal(r.Context(), u.ID)
 	if err != nil {
 		c.fail(w, err, "verification")
 		return
 	}
-	accounts, err := c.accountsByLogin(r, u.ID)
-	if err != nil {
-		c.fail(w, err, "verification")
-		return
-	}
-	c.write(w, http.StatusOK, map[string]any{"user": userDTO(u), "verification": verificationDTO(u, depositedTotal(txs, accounts))})
-}
-
-// money handles deposit, withdrawal and transfer: one shape of request,
-// ownership and limit checks, then the broker moves the balance and the
-// store records what happened.
-func (c *clientArea) money(w http.ResponseWriter, r *http.Request, kind string) {
-	if r.Method != http.MethodPost {
-		w.WriteHeader(http.StatusMethodNotAllowed)
-		return
-	}
-	u, ok := c.auth(w, r)
-	if !ok {
-		return
-	}
-	var req struct {
-		Login  json.Number `json:"login"`
-		From   json.Number `json:"from"`
-		To     json.Number `json:"to"`
-		Amount float64     `json:"amount"`
-		Method string      `json:"method"`
-	}
-	if !decode(w, r, &req) {
-		return
-	}
-	amount := round2(req.Amount)
-	if !(amount > 0) || amount > 1_000_000 {
-		c.write(w, http.StatusBadRequest, map[string]string{"error": "amount must be between 0.01 and 1,000,000"})
-		return
-	}
-	accounts, err := c.accountsByLogin(r, u.ID)
-	if err != nil {
-		c.fail(w, err, kind)
-		return
-	}
-	own := func(n json.Number) (Account, bool) {
-		login, err := n.Int64()
-		if err != nil {
-			return Account{}, false
-		}
-		a, ok := accounts[login]
-		return a, ok
-	}
-	level := verificationLevel(u)
-
-	switch kind {
-	case "deposit":
-		a, ok := own(req.Login)
-		if !ok {
-			c.write(w, http.StatusNotFound, map[string]string{"error": "no such account on this profile"})
-			return
-		}
-		if !validMethod(req.Method, depositMethods) {
-			c.write(w, http.StatusBadRequest, map[string]string{"error": "choose a payment method"})
-			return
-		}
-		if a.Kind == accountKindReal {
-			txs, err := c.users.Transactions(r.Context(), u.ID, 500)
-			if err != nil {
-				c.fail(w, err, kind)
-				return
-			}
-			if limit, limited := depositLimitByLevel[level]; limited {
-				remaining := maxf(limit-depositedTotal(txs, accounts), 0)
-				if amount > remaining {
-					c.write(w, http.StatusForbidden, map[string]any{
-						"error": fmt.Sprintf("your verification level allows %.2f USD more in deposits — complete the next verification step to raise the limit", remaining),
-						"code":  "deposit_limit", "remaining": remaining,
-					})
-					return
-				}
-			}
-		}
-		rc := c.broker.Balance(a.Login, amount, "Deposit · "+req.Method)
-		if !strings.Contains(rc, `"0 Done"`) {
-			c.write(w, http.StatusBadGateway, map[string]string{"error": "the trading server refused the deposit"})
-			return
-		}
-		t, err := c.users.RecordTransaction(r.Context(), Transaction{UserID: u.ID, Login: a.Login, Kind: "deposit", Amount: amount, Currency: a.Currency, Method: req.Method, Comment: "Deposit"})
-		if err != nil {
-			c.fail(w, err, kind)
-			return
-		}
-		log.Printf("client area: user %d deposited %.2f to %d via %s", u.ID, amount, a.Login, req.Method)
-		c.audit(r, u.ID, "deposit", map[string]any{"login": a.Login, "amount": amount, "currency": a.Currency, "method": req.Method})
-		c.write(w, http.StatusCreated, map[string]any{"transaction": transactionDTO(*t), "balance": c.balanceOf(a.Login)})
-
-	case "withdrawal":
-		a, ok := own(req.Login)
-		if !ok {
-			c.write(w, http.StatusNotFound, map[string]string{"error": "no such account on this profile"})
-			return
-		}
-		if !validMethod(req.Method, withdrawalMethods) {
-			c.write(w, http.StatusBadRequest, map[string]string{"error": "choose a payment method"})
-			return
-		}
-		if a.Kind == accountKindDemo {
-			c.write(w, http.StatusBadRequest, map[string]string{"error": "demo funds cannot be withdrawn"})
-			return
-		}
-		if level < verificationProfile {
-			c.write(w, http.StatusForbidden, map[string]any{"error": "complete your profile to enable withdrawals", "code": "verification_required"})
-			return
-		}
-		// No hold in force after a security change, and a fresh confirmation
-		// for this withdrawal. Checked last so nobody confirms a request that
-		// would be refused anyway.
-		if c.sec != nil && !c.sec.allowWithdrawal(w, r, u) {
-			return
-		}
-		rc := c.broker.Balance(a.Login, -amount, "Withdrawal · "+req.Method)
-		if strings.Contains(rc, "10019") {
-			c.write(w, http.StatusUnprocessableEntity, map[string]string{"error": "not enough free margin on the account"})
-			return
-		}
-		if !strings.Contains(rc, `"0 Done"`) {
-			c.write(w, http.StatusBadGateway, map[string]string{"error": "the trading server refused the withdrawal"})
-			return
-		}
-		t, err := c.users.RecordTransaction(r.Context(), Transaction{UserID: u.ID, Login: a.Login, Kind: "withdrawal", Amount: amount, Currency: a.Currency, Method: req.Method, Comment: "Withdrawal"})
-		if err != nil {
-			c.fail(w, err, kind)
-			return
-		}
-		log.Printf("client area: user %d withdrew %.2f from %d via %s", u.ID, amount, a.Login, req.Method)
-		c.audit(r, u.ID, "withdrawal", map[string]any{"login": a.Login, "amount": amount, "currency": a.Currency, "method": req.Method})
-		c.write(w, http.StatusCreated, map[string]any{"transaction": transactionDTO(*t), "balance": c.balanceOf(a.Login)})
-
-	case "transfer":
-		from, okFrom := own(req.From)
-		to, okTo := own(req.To)
-		if !okFrom || !okTo {
-			c.write(w, http.StatusNotFound, map[string]string{"error": "both accounts must be on this profile"})
-			return
-		}
-		if from.Login == to.Login {
-			c.write(w, http.StatusBadRequest, map[string]string{"error": "choose two different accounts"})
-			return
-		}
-		if from.Kind != to.Kind {
-			c.write(w, http.StatusBadRequest, map[string]string{"error": "transfers stay within real accounts or within demo accounts"})
-			return
-		}
-		rc := c.broker.Balance(from.Login, -amount, fmt.Sprintf("Transfer to %d", to.Login))
-		if strings.Contains(rc, "10019") {
-			c.write(w, http.StatusUnprocessableEntity, map[string]string{"error": "not enough free margin on the source account"})
-			return
-		}
-		if !strings.Contains(rc, `"0 Done"`) {
-			c.write(w, http.StatusBadGateway, map[string]string{"error": "the trading server refused the transfer"})
-			return
-		}
-		if rc := c.broker.Balance(to.Login, amount, fmt.Sprintf("Transfer from %d", from.Login)); !strings.Contains(rc, `"0 Done"`) {
-			// Put the money back rather than lose it between two accounts.
-			c.broker.Balance(from.Login, amount, "Transfer reversal")
-			c.write(w, http.StatusBadGateway, map[string]string{"error": "the trading server refused the transfer"})
-			return
-		}
-		out, err := c.users.RecordTransaction(r.Context(), Transaction{UserID: u.ID, Login: from.Login, Kind: "transfer_out", Amount: amount, Currency: from.Currency, Method: "Internal transfer", Counterpart: to.Login, Comment: "Transfer"})
-		if err != nil {
-			c.fail(w, err, kind)
-			return
-		}
-		in, err := c.users.RecordTransaction(r.Context(), Transaction{UserID: u.ID, Login: to.Login, Kind: "transfer_in", Amount: amount, Currency: to.Currency, Method: "Internal transfer", Counterpart: from.Login, Comment: "Transfer"})
-		if err != nil {
-			c.fail(w, err, kind)
-			return
-		}
-		log.Printf("client area: user %d transferred %.2f from %d to %d", u.ID, amount, from.Login, to.Login)
-		c.audit(r, u.ID, "transfer", map[string]any{"from": from.Login, "to": to.Login, "amount": amount, "currency": from.Currency})
-		c.write(w, http.StatusCreated, map[string]any{
-			"transactions": []map[string]any{transactionDTO(*out), transactionDTO(*in)},
-			"balances":     map[string]float64{strconv.FormatInt(from.Login, 10): c.balanceOf(from.Login), strconv.FormatInt(to.Login, 10): c.balanceOf(to.Login)},
-		})
-	}
-}
-
-func (c *clientArea) balanceOf(login int64) float64 {
-	if a, ok := c.users.AccountByLogin(contextBackground(), login); ok {
-		return a.Balance
-	}
-	return 0
+	c.write(w, http.StatusOK, map[string]any{"user": userDTO(u), "verification": verificationDTO(u, deposited)})
 }

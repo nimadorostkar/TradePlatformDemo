@@ -63,6 +63,7 @@ const TradingPage = lazy(() => import('./pages/TradingPage'));
 const DepositPage = lazy(() => import('./pages/DepositPage'));
 const WithdrawalPage = lazy(() => import('./pages/WithdrawalPage'));
 const TransferPage = lazy(() => import('./pages/TransferPage'));
+const WalletPage = lazy(() => import('./pages/WalletPage'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const VerificationPage = lazy(() => import('./pages/VerificationPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
@@ -77,6 +78,7 @@ const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
   deposit: () => <DepositPage />,
   withdrawal: () => <WithdrawalPage />,
   transfer: () => <TransferPage />,
+  wallet: () => <WalletPage />,
   history: () => <HistoryPage />,
   verification: () => <VerificationPage />,
   profile: () => <ProfilePage />,
@@ -112,6 +114,7 @@ const NAV: { title: string; icon: typeof Wallet; items: NavItem[] }[] = [
     title: 'Funds',
     icon: Wallet,
     items: [
+      { label: 'Wallet', to: 'wallet', icon: Wallet },
       { label: 'Deposit', to: 'deposit', icon: ArrowDownToLine },
       { label: 'Withdrawal', to: 'withdrawal', icon: ArrowUpFromLine },
       { label: 'Transfer', to: 'transfer', icon: ArrowLeftRight },

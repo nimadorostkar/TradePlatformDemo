@@ -208,6 +208,7 @@ type UserStore interface {
 	Transactions(ctx context.Context, userID int64, limit int) ([]Transaction, error)
 	Name() string
 	SecurityStore
+	LedgerStore
 }
 
 func normalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
@@ -356,6 +357,10 @@ func openPGStore(ctx context.Context, dsn string) (*pgStore, error) {
 	if _, err := pool.Exec(ctx, securitySchema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("migrate security schema: %w", err)
+	}
+	if _, err := pool.Exec(ctx, ledgerSchema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate ledger schema: %w", err)
 	}
 	s := &pgStore{pool: pool}
 	if err := s.seed(ctx); err != nil {
@@ -629,7 +634,8 @@ type memStore struct {
 	transactions []Transaction
 	nextTxID     int64
 
-	sec memSecurity
+	sec    memSecurity
+	ledger *memLedger
 }
 
 type session struct {
@@ -644,7 +650,7 @@ type session struct {
 }
 
 func newMemStore() *memStore {
-	s := &memStore{users: map[int64]*User{}, hashes: map[int64]string{}, byEmail: map[string]int64{}, accounts: map[int64]Account{}, sessions: map[string]session{}, nextID: 1, nextLogin: 100001, sec: newMemSecurity()}
+	s := &memStore{users: map[int64]*User{}, hashes: map[int64]string{}, byEmail: map[string]int64{}, accounts: map[int64]Account{}, sessions: map[string]session{}, nextID: 1, nextLogin: 100001, sec: newMemSecurity(), ledger: newMemLedger()}
 	u, _ := s.Register(context.Background(), seedEmail, seedPassword, seedProfile)
 	if u != nil {
 		// Replace the auto-created account with the documented seed set.

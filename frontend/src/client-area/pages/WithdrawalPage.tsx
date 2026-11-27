@@ -1,101 +1,247 @@
-import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
-import type { ClientTransaction } from '../api';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Button, Field } from '@/components/ui/primitives';
+import type { MoneyOperation } from '../api';
 import {
   formatDateTime,
   formatMoney,
-  useCatalogue,
+  paKeys,
+  useAccounts,
   useClientAreaApi,
   useInvalidateMoney,
+  useOperation,
+  usePaymentMethods,
   useSecurity,
   useVerification,
+  useWallet,
 } from '../hooks';
-import { ROUTES, useLinkClick } from '../router';
-import { MoneyForm } from '../components/MoneyForm';
-import { Card, Notice, PageHeader, SectionTitle } from '../components/ui';
+import { ROUTES, useLinkClick, useSearchParam } from '../router';
+import { amountProblem, latestOperation, newIdempotencyKey } from '../money';
+import { AmountField, EndpointSelect, OperationCard } from '../components/money-ui';
+import { Card, ErrorNotice, Notice, PageHeader, Row, SectionTitle } from '../components/ui';
 
+/**
+ * Withdrawal: from the wallet or a live account. The money goes back where
+ * it came from (card deposits to the card, the rest to the client's own
+ * verified bank account); the preview shows the split before anything is
+ * asked for. The money is held from the request until it is sent.
+ */
 export default function WithdrawalPage() {
   const api = useClientAreaApi();
-  const catalogue = useCatalogue();
+  const accounts = useAccounts();
+  const wallet = useWallet();
+  const methods = usePaymentMethods();
   const verification = useVerification();
+  const security = useSecurity();
   const invalidate = useInvalidateMoney();
-  const [last, setLast] = useState<{ transaction: ClientTransaction; balance: number } | null>(
-    null,
+  const preselected = useSearchParam('account');
+
+  const [source, setSource] = useState(preselected ?? 'wallet');
+  const [amount, setAmount] = useState('');
+  const [result, setResult] = useState<MoneyOperation | null>(null);
+  // The result follows the operation as it is reviewed and sent.
+  const followed = useOperation(result?.id ?? null).data;
+  const shown = latestOperation(result, followed);
+  const key = useRef(newIdempotencyKey());
+
+  const live = useMemo(
+    () => (accounts.data ?? []).filter((a) => a.kind === 'real'),
+    [accounts.data],
   );
+  const account = live.find((a) => a.login === source) ?? null;
+  useEffect(() => {
+    if (accounts.data && source !== 'wallet' && !account) setSource('wallet');
+  }, [accounts.data, account, source]);
+
+  const limits = methods.data?.withdrawal[0];
+  const available =
+    source === 'wallet' ? (wallet.data?.available ?? null) : (account?.marginFree ?? null);
+  const max = Math.min(limits?.max ?? Infinity, available ?? Infinity);
+  const amountError = amountProblem(amount, {
+    min: limits?.min,
+    max: Number.isFinite(max) ? max : null,
+    maxLabel: source === 'wallet' ? 'Available in your wallet' : 'Free margin',
+  });
+
+  // The preview follows the typing, a moment behind it.
+  const [settled, setSettled] = useState('');
+  useEffect(() => {
+    const id = window.setTimeout(() => setSettled(amountError ? '' : amount), 350);
+    return () => window.clearTimeout(id);
+  }, [amount, amountError]);
+  const preview = useQuery({
+    queryKey: [...paKeys.wallet, 'preview', source, settled],
+    queryFn: ({ signal }) => api.previewWithdrawal({ amount: Number(settled), source }, signal),
+    enabled: settled !== '' && Number(settled) > 0,
+    retry: false,
+  });
+
   const withdraw = useMutation({
-    mutationFn: (input: { login: string; amount: number; method: string }) => api.withdraw(input),
-    onSuccess: async (result) => {
-      setLast(result);
+    mutationFn: (input: { amount: number; source: string }) =>
+      api.createWithdrawal(input, key.current),
+    onSuccess: async (op) => {
+      key.current = newIdempotencyKey();
+      setResult(op);
+      setAmount('');
+      await invalidate();
+    },
+    onError: (error) => {
+      // A refusal is final for this attempt; a cancelled confirmation can be
+      // tried again as the same request.
+      if ((error as { kind?: string }).kind !== 'canceled') key.current = newIdempotencyKey();
+    },
+  });
+  const cancel = useMutation({
+    mutationFn: (id: number) => api.cancelWithdrawal(id),
+    onSuccess: async (op) => {
+      setResult(op);
       await invalidate();
     },
   });
-  const security = useSecurity();
+
   const v = verification.data?.verification;
+  const heldUntil = security.data?.withdrawalsHeldUntil ?? null;
   const goVerify = useLinkClick(ROUTES.verification);
   const goSecurity = useLinkClick(ROUTES.security);
-  const heldUntil = security.data?.withdrawalsHeldUntil ?? null;
+  const goWallet = useLinkClick(ROUTES.wallet + '#bank-accounts');
+  const needsBank = preview.data?.needsBankAccount ?? false;
+  const canSubmit =
+    amount !== '' && !amountError && !needsBank && !withdraw.isPending && !heldUntil;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!canSubmit) return;
+    setResult(null);
+    withdraw.mutate({ amount: Math.round(Number(amount) * 100) / 100, source });
+  };
+
+  const blocked = heldUntil ? (
+    <span>
+      Withdrawals are paused until {formatDateTime(heldUntil)} after a recent change to how you sign
+      in, how we contact you or where we pay you. If that was not you,{' '}
+      <a href={ROUTES.security} onClick={goSecurity} className="font-medium underline">
+        secure your account
+      </a>
+      .
+    </span>
+  ) : v && !v.withdrawalsEnabled ? (
+    <span>
+      Withdrawals unlock after the first verification step.{' '}
+      <a href={ROUTES.verification} onClick={goVerify} className="font-medium underline">
+        Complete your profile
+      </a>
+      .
+    </span>
+  ) : null;
 
   return (
     <>
       <PageHeader
         title="Withdrawal"
-        description="Withdraw from a real account. Only free margin can leave: money holding open positions stays."
+        description="Take money out of your wallet or a live account. It goes back the way it came in."
       />
-      <MoneyForm
-        title="Withdrawal"
-        accountLabel="From account"
-        submitLabel="Withdraw"
-        methods={catalogue.data?.withdrawalMethods ?? ['Bank card']}
-        eligible={(a) => a.kind === 'real'}
-        max={(a) => a.marginFree}
-        maxLabel="Free margin"
-        blocked={
-          heldUntil ? (
-            <span>
-              Withdrawals are paused until {formatDateTime(heldUntil)} after a recent change to how
-              you sign in or how we contact you. If that was not you,{' '}
-              <a href={ROUTES.security} onClick={goSecurity} className="font-medium underline">
-                secure your account
-              </a>
-              .
-            </span>
-          ) : v && !v.withdrawalsEnabled ? (
-            <span>
-              Withdrawals unlock after the first verification step.{' '}
-              <a href={ROUTES.verification} onClick={goVerify} className="font-medium underline">
-                Complete your profile
-              </a>
-              .
-            </span>
-          ) : null
-        }
-        pending={withdraw.isPending}
-        error={withdraw.error}
-        onSubmit={(input) => {
-          setLast(null);
-          withdraw.mutate(input);
-        }}
-        result={
-          last ? (
-            <Notice tone="success">
-              {formatMoney(last.transaction.amount, last.transaction.currency)} withdrawn from #
-              {last.transaction.login} to {last.transaction.method}. Remaining balance{' '}
-              {formatMoney(last.balance, last.transaction.currency)}.
-            </Notice>
-          ) : null
-        }
-        aside={
-          <Card className="p-5">
-            <SectionTitle>Good to know</SectionTitle>
-            <ul className="list-disc space-y-1.5 pl-4 text-sm text-text-secondary">
-              <li>Each withdrawal asks you to confirm it is you.</li>
-              <li>Withdrawals are processed instantly on this demo platform.</li>
-              <li>Demo accounts hold virtual money and cannot be withdrawn from.</li>
-              <li>The amount cannot exceed the account's free margin.</li>
-            </ul>
-          </Card>
-        }
-      />
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <Card as="form" className="p-5" onSubmit={submit}>
+          {blocked ? (
+            <Notice tone="info">{blocked}</Notice>
+          ) : (
+            <div className="space-y-5">
+              <Field label="From" htmlFor="withdraw-source">
+                <EndpointSelect
+                  id="withdraw-source"
+                  accounts={live}
+                  value={source}
+                  onChange={(value) => {
+                    setSource(value);
+                    setResult(null);
+                  }}
+                  wallet
+                  walletAvailable={wallet.data?.available ?? null}
+                />
+              </Field>
+              <AmountField
+                id="withdraw-amount"
+                value={amount}
+                onChange={setAmount}
+                error={amountError}
+                max={Number.isFinite(max) ? max : null}
+                hint={
+                  available !== null
+                    ? `${source === 'wallet' ? 'Available' : 'Free margin'}: ${formatMoney(available)}`
+                    : null
+                }
+              />
+              {preview.data && settled === amount && (
+                <div className="rounded-lg border border-[var(--border-default)] p-3">
+                  <div className="mb-2 text-xs font-medium text-text-secondary">Where it goes</div>
+                  <div className="space-y-1.5">
+                    {preview.data.allocations.map((a) => (
+                      <Row key={a.label} label={a.label} value={formatMoney(a.amount)} />
+                    ))}
+                    {needsBank && (
+                      <Row label="Your bank account" value={formatMoney(preview.data.bankAmount)} />
+                    )}
+                  </div>
+                  {needsBank && (
+                    <Notice tone="info" className="mt-3">
+                      {preview.data.message}{' '}
+                      <a
+                        href={ROUTES.wallet + '#bank-accounts'}
+                        onClick={goWallet}
+                        className="font-medium underline"
+                      >
+                        Add a bank account
+                      </a>
+                    </Notice>
+                  )}
+                </div>
+              )}
+              {preview.isError && <ErrorNotice error={preview.error} />}
+              {withdraw.isError && <ErrorNotice error={withdraw.error} />}
+              {shown && (
+                <OperationCard
+                  op={shown}
+                  onCancel={
+                    shown.status === 'pending' && shown.phase === 'review'
+                      ? () => cancel.mutate(shown.id)
+                      : undefined
+                  }
+                  cancelling={cancel.isPending}
+                />
+              )}
+              {cancel.isError && <ErrorNotice error={cancel.error} />}
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={!canSubmit}
+                loading={withdraw.isPending}
+              >
+                Withdraw
+              </Button>
+            </div>
+          )}
+        </Card>
+        <Card className="h-fit p-5">
+          <SectionTitle>How withdrawals work</SectionTitle>
+          <ul className="list-disc space-y-1.5 ps-4 text-sm text-text-secondary">
+            <li>Each withdrawal asks you to confirm it is you.</li>
+            <li>
+              Card deposits are paid back to the card in proportion to how you paid in; the rest
+              goes to a verified bank account in your name.
+            </li>
+            <li>
+              The amount is held as soon as you ask.{' '}
+              {methods.data && methods.data.withdrawalReviewSeconds > 0
+                ? `It is reviewed and sent within about ${Math.max(1, Math.round(methods.data.withdrawalReviewSeconds / 60))} minute(s) here.`
+                : 'Our team reviews it before it is sent.'}{' '}
+              Until then you can cancel it.
+            </li>
+            <li>If a withdrawal is cancelled or rejected, the money returns to your wallet.</li>
+            <li>Demo accounts hold virtual money and cannot be withdrawn from.</li>
+          </ul>
+        </Card>
+      </div>
     </>
   );
 }

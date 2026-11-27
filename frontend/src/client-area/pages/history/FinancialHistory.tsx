@@ -1,142 +1,124 @@
 import { useMemo, useState } from 'react';
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
-import type { ClientTransaction } from '../../api';
-import { formatDateTime, formatMoney, useTransactions } from '../../hooks';
+import { formatDateTime, formatMoney, useOperations, useTransactions } from '../../hooks';
+import { financialRows, type FinancialRow } from '../../money';
 import { Segmented } from '../../components/ui';
 import { DataTable, type Column } from '../../components/DataTable';
 import { StatusPill } from '../../components/status';
 
 type Filter = 'all' | 'deposit' | 'withdrawal' | 'transfer';
 
-const LABEL: Record<ClientTransaction['kind'], string> = {
-  deposit: 'Deposit',
-  withdrawal: 'Withdrawal',
-  transfer_in: 'Transfer in',
-  transfer_out: 'Transfer out',
-};
+const ICON = { deposit: ArrowDownToLine, withdrawal: ArrowUpFromLine, transfer: ArrowLeftRight };
 
-const outgoing = (t: ClientTransaction) => t.kind === 'withdrawal' || t.kind === 'transfer_out';
-const signed = (t: ClientTransaction) => (outgoing(t) ? -t.amount : t.amount);
+const sign = (r: FinancialRow) => (r.direction === 'out' ? -1 : r.direction === 'in' ? 1 : 0);
 
-const COLUMNS: Column<ClientTransaction>[] = [
+const COLUMNS: Column<FinancialRow>[] = [
   {
     key: 'date',
     header: 'Date',
-    cell: (t) => (
-      <span className="whitespace-nowrap text-text-secondary">{formatDateTime(t.createdAt)}</span>
+    cell: (r) => (
+      <span className="whitespace-nowrap text-text-secondary">{formatDateTime(r.date)}</span>
     ),
-    sortValue: (t) => Date.parse(t.createdAt) || 0,
-    csv: (t) => t.createdAt,
+    sortValue: (r) => Date.parse(r.date) || 0,
+    csv: (r) => r.date,
   },
   {
-    key: 'type',
-    header: 'Type',
-    cell: (t) => {
-      const Icon =
-        t.kind === 'deposit'
-          ? ArrowDownToLine
-          : t.kind === 'withdrawal'
-            ? ArrowUpFromLine
-            : ArrowLeftRight;
+    key: 'operation',
+    header: 'Operation',
+    cell: (r) => {
+      const Icon = ICON[r.kind];
       return (
-        <span className="inline-flex items-center gap-2">
-          <Icon className="h-4 w-4 text-text-muted" aria-hidden />
-          {LABEL[t.kind]}
+        <span className="inline-flex items-start gap-2">
+          <Icon className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" aria-hidden />
+          <span>
+            {r.title}
+            {r.detail && <span className="block text-xs text-text-muted">{r.detail}</span>}
+          </span>
         </span>
       );
     },
-    sortValue: (t) => LABEL[t.kind],
-    csv: (t) => LABEL[t.kind],
+    sortValue: (r) => r.title,
+    csv: (r) => r.title,
   },
   {
-    key: 'account',
-    header: 'Account',
-    cell: (t) => (
-      <span className="tabular-nums">
-        #{t.login}
-        {t.kind.startsWith('transfer') && t.counterpart !== '0' && (
-          <span className="text-text-muted">
-            {' '}
-            {t.kind === 'transfer_out' ? '→' : '←'} #{t.counterpart}
-          </span>
-        )}
-      </span>
-    ),
-    sortValue: (t) => t.login,
-    csv: (t) => t.login,
-  },
-  {
-    key: 'method',
-    header: 'Method',
-    cell: (t) => <span className="text-text-secondary">{t.method}</span>,
-    sortValue: (t) => t.method,
-    csv: (t) => t.method,
+    key: 'reference',
+    header: 'Reference',
+    cell: (r) => <span className="font-mono text-xs text-text-secondary">{r.reference}</span>,
+    sortValue: (r) => r.reference,
+    csv: (r) => r.reference,
   },
   {
     key: 'amount',
     header: 'Amount',
     align: 'end',
-    cell: (t) => (
+    cell: (r) => (
       <span
         className={cn(
-          'font-medium',
-          outgoing(t) ? 'text-[var(--negative)]' : 'text-[var(--positive)]',
+          'font-medium tabular-nums',
+          r.direction === 'out' && 'text-[var(--negative)]',
+          r.direction === 'in' && 'text-[var(--positive)]',
         )}
       >
-        {outgoing(t) ? '−' : '+'}
-        {formatMoney(t.amount, t.currency)}
+        {r.direction === 'out' ? '−' : r.direction === 'in' ? '+' : ''}
+        {formatMoney(r.amount, r.currency)}
       </span>
     ),
-    sortValue: signed,
-    csv: (t) => signed(t).toFixed(2),
-  },
-  {
-    key: 'currency',
-    header: 'Currency',
-    cell: (t) => t.currency,
-    csv: (t) => t.currency,
-    hidden: true,
+    sortValue: (r) => sign(r) * r.amount,
+    csv: (r) => (sign(r) * r.amount || r.amount).toFixed(2),
   },
   {
     key: 'status',
     header: 'Status',
-    cell: (t) => <StatusPill status={t.status} />,
-    sortValue: (t) => t.status,
-    csv: (t) => t.status,
+    cell: (r) => (
+      <span className="inline-flex flex-col items-start gap-0.5">
+        <StatusPill status={r.status} />
+        {r.status === 'pending' && r.stage && (
+          <span className="text-2xs text-text-muted">{r.stage}</span>
+        )}
+      </span>
+    ),
+    sortValue: (r) => r.status,
+    csv: (r) => r.status,
+  },
+  {
+    key: 'detail',
+    header: 'Detail',
+    cell: (r) => r.detail,
+    csv: (r) => r.detail,
+    hidden: true,
   },
 ];
 
 /** Every deposit, withdrawal and transfer on the profile, newest first. */
 export function FinancialHistory() {
+  const operations = useOperations();
   const transactions = useTransactions();
   const [filter, setFilter] = useState<Filter>('all');
+  const all = useMemo(
+    () => financialRows(operations.data, transactions.data),
+    [operations.data, transactions.data],
+  );
   const rows = useMemo(
-    () =>
-      transactions.data?.filter((t) =>
-        filter === 'all'
-          ? true
-          : filter === 'transfer'
-            ? t.kind.startsWith('transfer')
-            : t.kind === filter,
-      ),
-    [transactions.data, filter],
+    () => all?.filter((r) => filter === 'all' || r.kind === filter),
+    [all, filter],
   );
   return (
     <DataTable
       rows={rows}
       columns={COLUMNS}
-      rowKey={(t) => String(t.id)}
-      searchText={(t) =>
-        `${LABEL[t.kind]} ${t.login} ${t.counterpart} ${t.method} ${t.comment} ${t.status}`
-      }
-      isLoading={transactions.isPending}
-      error={transactions.error}
-      onRetry={() => void transactions.refetch()}
-      loadingLabel="Loading transactions…"
-      errorTitle="Could not load transactions"
-      emptyText="No transactions yet."
-      exportName="transactions"
+      rowKey={(r) => r.id}
+      searchText={(r) => `${r.title} ${r.reference} ${r.detail} ${r.status} ${r.stage}`}
+      isLoading={operations.isPending || transactions.isPending}
+      error={operations.error ?? transactions.error}
+      onRetry={() => {
+        void operations.refetch();
+        void transactions.refetch();
+      }}
+      loadingLabel="Loading your history…"
+      errorTitle="Could not load your history"
+      emptyText="No deposits, withdrawals or transfers yet."
+      exportName="financial-history"
       caption="Financial history"
       toolbar={
         <Segmented

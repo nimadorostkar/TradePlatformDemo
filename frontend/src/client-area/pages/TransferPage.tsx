@@ -1,93 +1,112 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ArrowRight } from 'lucide-react';
-import { Button, Field, Input } from '@/components/ui/primitives';
-import { formatMoney, useAccounts, useClientAreaApi, useInvalidateMoney } from '../hooks';
-import { useSearchParam } from '../router';
+import { Button, Field } from '@/components/ui/primitives';
+import type { MoneyOperation } from '../api';
 import {
-  AccountSelect,
-  Card,
-  ErrorNotice,
-  Notice,
-  PageHeader,
-  SectionTitle,
-} from '../components/ui';
+  formatMoney,
+  useAccounts,
+  useClientAreaApi,
+  useInvalidateMoney,
+  useOperation,
+  useWallet,
+} from '../hooks';
+import { useSearchParam } from '../router';
+import { amountProblem, latestOperation, newIdempotencyKey } from '../money';
+import { AmountField, EndpointSelect, OperationCard } from '../components/money-ui';
+import { Card, ErrorNotice, Notice, PageHeader, SectionTitle } from '../components/ui';
 
+/**
+ * Transfer between the wallet and the client's own accounts. Each one is
+ * a two-step operation on the server (held, moved on the trading server,
+ * settled), so it either happens once or not at all.
+ */
 export default function TransferPage() {
   const api = useClientAreaApi();
   const accounts = useAccounts();
+  const wallet = useWallet();
   const invalidate = useInvalidateMoney();
   const preselected = useSearchParam('account');
-  const [from, setFrom] = useState(preselected ?? '');
+  const [from, setFrom] = useState(preselected ?? 'wallet');
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
-  const [last, setLast] = useState<string | null>(null);
+  const [result, setResult] = useState<MoneyOperation | null>(null);
+  const followed = useOperation(result?.id ?? null).data;
+  const shown = latestOperation(result, followed);
+  const key = useRef(newIdempotencyKey());
 
   const all = useMemo(() => accounts.data ?? [], [accounts.data]);
   const source = all.find((a) => a.login === from) ?? null;
-  // Transfers stay within a kind: real ↔ real, demo ↔ demo.
+  const sourceDemo = source?.kind === 'demo';
+  // Real money stays with real accounts and the wallet; demo with demo.
   const targets = useMemo(
-    () => all.filter((a) => a.login !== from && (!source || a.kind === source.kind)),
-    [all, from, source],
+    () =>
+      all.filter((a) => a.login !== from && (sourceDemo ? a.kind === 'demo' : a.kind === 'real')),
+    [all, from, sourceDemo],
   );
+  const walletAsTarget = from !== 'wallet' && !sourceDemo;
 
   useEffect(() => {
-    if (!accounts.data) return;
-    if (!all.some((a) => a.login === from)) setFrom(all[0]?.login ?? '');
-  }, [accounts.data, all, from]);
+    if (accounts.data && from !== 'wallet' && !source) setFrom('wallet');
+  }, [accounts.data, from, source]);
   useEffect(() => {
-    if (!targets.some((a) => a.login === to)) setTo(targets[0]?.login ?? '');
-  }, [targets, to]);
+    const valid = (to === 'wallet' && walletAsTarget) || targets.some((a) => a.login === to);
+    if (!valid) setTo(walletAsTarget ? 'wallet' : (targets[0]?.login ?? ''));
+  }, [targets, to, walletAsTarget]);
 
   const transfer = useMutation({
-    mutationFn: (input: { from: string; to: string; amount: number }) => api.transfer(input),
-    onSuccess: async (result, input) => {
-      setLast(
-        `${formatMoney(input.amount, source?.currency)} moved from #${input.from} to #${input.to}. Balances: #${input.from} ${formatMoney(result.balances[input.from], source?.currency)}, #${input.to} ${formatMoney(result.balances[input.to], source?.currency)}.`,
-      );
+    mutationFn: (input: { source: string; target: string; amount: number }) =>
+      api.createTransfer(input, key.current),
+    onSuccess: async (op) => {
+      key.current = newIdempotencyKey();
+      setResult(op);
       setAmount('');
       await invalidate();
     },
+    onError: () => {
+      key.current = newIdempotencyKey();
+    },
   });
 
-  const numeric = Number(amount);
-  const max = source?.marginFree ?? null;
-  const amountError =
-    amount === ''
-      ? null
-      : !Number.isFinite(numeric) || numeric <= 0
-        ? 'Enter an amount above zero.'
-        : max !== null && numeric > max
-          ? `Free margin on #${source?.login} is ${formatMoney(max, source?.currency)}.`
-          : null;
-  const canSubmit = !!source && !!to && amount !== '' && !amountError && !transfer.isPending;
+  const available =
+    from === 'wallet' ? (wallet.data?.available ?? null) : (source?.marginFree ?? null);
+  const amountError = amountProblem(amount, {
+    max: available,
+    maxLabel: from === 'wallet' ? 'Available in your wallet' : `Free margin on #${from}`,
+  });
+  const canSubmit = !!to && amount !== '' && !amountError && !transfer.isPending;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!canSubmit || !source) return;
-    setLast(null);
-    transfer.mutate({ from: source.login, to, amount: Math.round(numeric * 100) / 100 });
+    if (!canSubmit) return;
+    setResult(null);
+    transfer.mutate({ source: from, target: to, amount: Math.round(Number(amount) * 100) / 100 });
   };
 
   return (
     <>
       <PageHeader
         title="Transfer"
-        description="Move money between your own trading accounts. Instant, no fee."
+        description="Move money between your wallet and your own trading accounts. No fee."
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card as="form" className="p-5" onSubmit={submit}>
-          {all.length < 2 && accounts.data ? (
-            <Notice tone="info">You need at least two accounts to transfer between.</Notice>
+          {all.length === 0 && accounts.data ? (
+            <Notice tone="info">Open a trading account to transfer money to it.</Notice>
           ) : (
             <div className="space-y-5">
               <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
                 <Field label="From" htmlFor="transfer-from">
-                  <AccountSelect
+                  <EndpointSelect
                     id="transfer-from"
                     accounts={all}
                     value={from}
-                    onChange={setFrom}
+                    onChange={(value) => {
+                      setFrom(value);
+                      setResult(null);
+                    }}
+                    wallet
+                    walletAvailable={wallet.data?.available ?? null}
                   />
                 </Field>
                 <ArrowRight
@@ -95,36 +114,30 @@ export default function TransferPage() {
                   aria-hidden
                 />
                 <Field label="To" htmlFor="transfer-to">
-                  <AccountSelect
+                  <EndpointSelect
                     id="transfer-to"
                     accounts={targets}
                     value={to}
                     onChange={setTo}
-                    emptyLabel={`No other ${source?.kind ?? ''} account`}
+                    wallet={walletAsTarget}
+                    emptyLabel={sourceDemo ? 'No other demo account' : 'No live account'}
                   />
                 </Field>
               </div>
-              <Field
-                label={`Amount (${source?.currency ?? 'USD'})`}
-                htmlFor="transfer-amount"
+              <AmountField
+                id="transfer-amount"
+                value={amount}
+                onChange={setAmount}
                 error={amountError}
+                max={available}
                 hint={
-                  max !== null && !amountError
-                    ? `Free margin: ${formatMoney(max, source?.currency)}`
+                  available !== null
+                    ? `${from === 'wallet' ? 'Available' : 'Free margin'}: ${formatMoney(available)}`
                     : null
                 }
-              >
-                <Input
-                  id="transfer-amount"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  value={amount}
-                  onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, ''))}
-                  className="h-11 text-lg"
-                />
-              </Field>
+              />
               {transfer.isError && <ErrorNotice error={transfer.error} />}
-              {last && <Notice tone="success">{last}</Notice>}
+              {shown && <OperationCard op={shown} />}
               <Button
                 type="submit"
                 variant="primary"
@@ -137,12 +150,17 @@ export default function TransferPage() {
             </div>
           )}
         </Card>
-        <Card className="p-5">
+        <Card className="h-fit p-5">
           <SectionTitle>Rules</SectionTitle>
-          <ul className="list-disc space-y-1.5 pl-4 text-sm text-text-secondary">
-            <li>Transfers stay within real accounts or within demo accounts.</li>
-            <li>Only free margin can be moved out of an account.</li>
-            <li>Both legs appear in the transaction history.</li>
+          <ul className="list-disc space-y-1.5 ps-4 text-sm text-text-secondary">
+            <li>
+              Real money moves between your wallet and live accounts; demo money between demo
+              accounts.
+            </li>
+            <li>Only free margin can leave a trading account.</li>
+            <li>
+              A transfer happens once or not at all: if the trading server refuses, nothing moves.
+            </li>
           </ul>
         </Card>
       </div>

@@ -24,6 +24,10 @@ export const paKeys = {
   sessions: ['pa', 'security', 'sessions'] as const,
   activity: ['pa', 'security', 'activity'] as const,
   passkeys: ['pa', 'security', 'passkeys'] as const,
+  wallet: ['pa', 'wallet'] as const,
+  operations: ['pa', 'operations'] as const,
+  paymentMethods: ['pa', 'payment-methods'] as const,
+  bankAccounts: ['pa', 'bank-accounts'] as const,
 };
 
 export function useClientAreaApi(): ClientAreaApi {
@@ -110,7 +114,57 @@ export function useInvalidateMoney() {
       queryClient.invalidateQueries({ queryKey: paKeys.accounts }),
       queryClient.invalidateQueries({ queryKey: paKeys.transactions }),
       queryClient.invalidateQueries({ queryKey: paKeys.verification }),
+      queryClient.invalidateQueries({ queryKey: paKeys.wallet }),
+      queryClient.invalidateQueries({ queryKey: paKeys.operations }),
+      queryClient.invalidateQueries({ queryKey: paKeys.paymentMethods }),
     ]);
+}
+
+/** The wallet; polls while something is on its way, so holds clear on screen. */
+export function useWallet() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.wallet,
+    queryFn: ({ signal }) => api.wallet(signal),
+    refetchInterval: (query) => ((query.state.data?.pendingOperations ?? 0) > 0 ? 5_000 : false),
+  });
+}
+
+export function useOperations() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.operations,
+    queryFn: ({ signal }) => api.operations(signal),
+    refetchInterval: (query) =>
+      query.state.data?.some((op) => op.status === 'pending') ? 5_000 : false,
+  });
+}
+
+/** One operation, polled until it is finished. */
+export function useOperation(id: number | null) {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: [...paKeys.operations, id],
+    queryFn: ({ signal }) => api.operation(id as number, signal),
+    enabled: id !== null,
+    refetchInterval: (query) => (query.state.data?.status === 'pending' ? 3_000 : false),
+  });
+}
+
+export function usePaymentMethods() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.paymentMethods,
+    queryFn: ({ signal }) => api.paymentMethods(signal),
+  });
+}
+
+export function useBankAccounts() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.bankAccounts,
+    queryFn: ({ signal }) => api.bankAccounts(signal),
+  });
 }
 
 export function useOpenAccount() {

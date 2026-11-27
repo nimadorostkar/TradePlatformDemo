@@ -12,15 +12,18 @@ import {
 import { cn } from '@/components/ui/cn';
 import { ErrorState, LoadingState } from '@/components/ui/primitives';
 import { useBrand } from '@/app/providers/brand-provider';
-import type { ClientAccount, ClientTransaction, VerificationStep } from '../api';
+import type { ClientAccount, VerificationStep } from '../api';
 import {
   formatDateTime,
   formatMoney,
   useAccounts,
   useMe,
+  useOperations,
   useTransactions,
   useVerification,
+  useWallet,
 } from '../hooks';
+import { financialRows } from '../money';
 import { ROUTES, terminalUrl, useLinkClick } from '../router';
 import { Card, KindBadge, PageHeader, SectionTitle, Stat } from '../components/ui';
 import { errorMessage, errorReference } from '../components/format';
@@ -122,6 +125,7 @@ function Action({
 }
 
 function Summary({ accounts }: { accounts: readonly ClientAccount[] }) {
+  const wallet = useWallet();
   const real = accounts.filter((a) => a.kind === 'real');
   const demo = accounts.filter((a) => a.kind === 'demo');
   const sum = (list: readonly ClientAccount[], pick: (a: ClientAccount) => number) =>
@@ -134,9 +138,9 @@ function Summary({ accounts }: { accounts: readonly ClientAccount[] }) {
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
       <Card className="p-5">
         <Stat
-          label="Live balance"
-          value={formatMoney(balance)}
-          hint={`${real.length} live account${real.length === 1 ? '' : 's'}`}
+          label="Live funds"
+          value={formatMoney(balance + (wallet.data?.total ?? 0))}
+          hint={`Wallet ${formatMoney(wallet.data?.total ?? 0)} · ${real.length} live account${real.length === 1 ? '' : 's'}`}
         />
       </Card>
       <Card className="p-5">
@@ -237,9 +241,12 @@ function Figure({ label, value }: { label: string; value: string }) {
 }
 
 function RecentActivity() {
+  const operations = useOperations();
   const transactions = useTransactions();
   const toHistory = useLinkClick(ROUTES.history);
-  const recent: ClientTransaction[] = (transactions.data ?? []).slice(0, 5);
+  const recent = (financialRows(operations.data, transactions.data) ?? []).slice(0, 5);
+  const loading = operations.isPending && transactions.isPending;
+  const error = operations.error ?? transactions.error;
   return (
     <Card className="p-5">
       <div className="mb-3 flex items-center justify-between">
@@ -252,51 +259,40 @@ function RecentActivity() {
           Full history
         </a>
       </div>
-      {transactions.isPending && <LoadingState label="Loading…" />}
-      {transactions.isError && (
-        <p className="text-sm text-text-secondary">{errorMessage(transactions.error)}</p>
-      )}
-      {transactions.data && recent.length === 0 && (
+      {loading && <LoadingState label="Loading…" />}
+      {error && <p className="text-sm text-text-secondary">{errorMessage(error)}</p>}
+      {!loading && !error && recent.length === 0 && (
         <p className="text-sm text-text-secondary">No deposits, withdrawals or transfers yet.</p>
       )}
       {recent.length > 0 && (
         <ul className="divide-y divide-[var(--border-default)]">
-          {recent.map((t) => {
-            const out = t.kind === 'withdrawal' || t.kind === 'transfer_out';
-            return (
-              <li key={t.id} className="flex items-center gap-3 py-2.5 text-sm">
-                <span className="flex-1">
-                  <span className="font-medium">{ACTIVITY[t.kind]}</span>
-                  <span className="text-text-muted"> · #{t.login}</span>
-                  <span className="block text-xs text-text-muted">
-                    {formatDateTime(t.createdAt)}
-                  </span>
+          {recent.map((r) => (
+            <li key={r.id} className="flex items-center gap-3 py-2.5 text-sm">
+              <span className="flex-1">
+                <span className="font-medium">{r.title}</span>
+                <span className="block text-xs text-text-muted">
+                  {formatDateTime(r.date)}
+                  {r.status === 'pending' && r.stage ? ` · ${r.stage}` : ''}
                 </span>
-                <span
-                  className={cn(
-                    'font-medium tabular-nums',
-                    out ? 'text-[var(--negative)]' : 'text-[var(--positive)]',
-                  )}
-                >
-                  {out ? '−' : '+'}
-                  {formatMoney(t.amount, t.currency)}
-                </span>
-                <StatusPill status={t.status} />
-              </li>
-            );
-          })}
+              </span>
+              <span
+                className={cn(
+                  'font-medium tabular-nums',
+                  r.direction === 'out' && 'text-[var(--negative)]',
+                  r.direction === 'in' && 'text-[var(--positive)]',
+                )}
+              >
+                {r.direction === 'out' ? '−' : r.direction === 'in' ? '+' : ''}
+                {formatMoney(r.amount, r.currency)}
+              </span>
+              <StatusPill status={r.status} />
+            </li>
+          ))}
         </ul>
       )}
     </Card>
   );
 }
-
-const ACTIVITY: Record<ClientTransaction['kind'], string> = {
-  deposit: 'Deposit',
-  withdrawal: 'Withdrawal',
-  transfer_in: 'Transfer in',
-  transfer_out: 'Transfer out',
-};
 
 function VerificationProgress() {
   const verification = useVerification();

@@ -86,6 +86,10 @@ services:
       WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-}
       PORTAL_URL: ${PORTAL_URL:-}
       WITHDRAWAL_HOLD_HOURS: ${WITHDRAWAL_HOLD_HOURS:-24}
+      # Signs payment-provider webhooks; deploy.sh creates it once.
+      PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET:-}
+      # Withdrawals are sent this long after the request (0: staff approve each).
+      WITHDRAWAL_AUTO_APPROVE_SECONDS: ${WITHDRAWAL_AUTO_APPROVE_SECONDS:-30}
       # Security alerts by email: off until SMTP_HOST is set in deploy/.env.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

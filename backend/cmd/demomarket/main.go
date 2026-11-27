@@ -482,7 +482,14 @@ func main() {
 		writeJSON(w, http.StatusOK, out)
 	})
 	// ── Client area: accounts, wallet, verification ──────────────────────────
-	(&clientArea{users: users, broker: broker, sec: sec, write: writeJSON, bearer: bearer}).mount(mux)
+	area := &clientArea{users: users, broker: broker, sec: sec, write: writeJSON, bearer: bearer}
+	pay, err := newPayments(area)
+	if err != nil {
+		log.Fatalf("payments: %v", err)
+	}
+	area.pay = pay
+	area.mount(mux)
+	go pay.run(context.Background())
 	mountPortalConfig(mux, writeJSON)
 
 	// ── Admin (ADMIN_TOKEN): list users, enable/disable ──────────────────────
@@ -495,6 +502,7 @@ func main() {
 			next(w, r)
 		}
 	}
+	pay.mountAdmin(mux, adminOnly)
 	mux.HandleFunc("/admin/users", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		list, err := users.ListUsers(r.Context())
 		if err != nil {

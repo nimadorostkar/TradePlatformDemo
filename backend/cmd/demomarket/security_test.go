@@ -18,10 +18,12 @@ import (
 // secEnv is the client-area HTTP surface on an in-memory store: the
 // security endpoints plus the money routes they gate.
 type secEnv struct {
-	t     *testing.T
-	mux   *http.ServeMux
-	users UserStore
-	sec   *securityService
+	t      *testing.T
+	mux    *http.ServeMux
+	users  UserStore
+	sec    *securityService
+	pay    *payments
+	broker *demoBroker
 }
 
 var t0 = context.Background()
@@ -59,8 +61,14 @@ func newSecEnvOn(t *testing.T, pg *pgStore) *secEnv {
 	}
 	mux := http.NewServeMux()
 	sec.mount(mux)
-	(&clientArea{users: users, broker: broker, sec: sec, write: write, bearer: bearer}).mount(mux)
-	return &secEnv{t: t, mux: mux, users: users, sec: sec}
+	area := &clientArea{users: users, broker: broker, sec: sec, write: write, bearer: bearer}
+	pay, err := newPayments(area)
+	if err != nil {
+		t.Fatal(err)
+	}
+	area.pay = pay
+	area.mount(mux)
+	return &secEnv{t: t, mux: mux, users: users, sec: sec, pay: pay, broker: broker}
 }
 
 // eachStore runs a test on the in-memory store and, when
@@ -102,7 +110,7 @@ func eachStore(t *testing.T, test func(t *testing.T, e *secEnv)) {
 }
 
 type call struct {
-	token, device, ip, stepUp string
+	token, device, ip, stepUp, key string
 }
 
 func (e *secEnv) do(method, path string, c call, body any) (int, map[string]any) {
@@ -124,6 +132,9 @@ func (e *secEnv) do(method, path string, c call, body any) (int, map[string]any)
 	}
 	if c.stepUp != "" {
 		r.Header.Set("X-Step-Up", c.stepUp)
+	}
+	if c.key != "" {
+		r.Header.Set("Idempotency-Key", c.key)
 	}
 	w := httptest.NewRecorder()
 	e.mux.ServeHTTP(w, r)
@@ -368,6 +379,7 @@ func TestAuthenticatorAppSignInAndStepUp(t *testing.T) {
 func TestWithdrawalNeedsStepUpAndRespectsHold(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *secEnv) {
 		tok := e.login(seedEmail, seedPassword, "device-aaaaaaaa")
+		e.verifiedBank(seedEmail)
 		withdraw := map[string]any{"login": "1010", "amount": 100, "method": "Bank card"}
 
 		code, body := e.do("POST", "/client-api/withdraw", call{token: tok}, withdraw)

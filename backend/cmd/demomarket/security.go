@@ -42,11 +42,12 @@ import (
 // stepUpActions are what a step-up can be for, with how the confirmation
 // dialog names them.
 var stepUpActions = map[string]string{
-	"withdrawal":      "Withdraw funds",
-	"mfa_change":      "Change two-step verification",
-	"passkey_change":  "Add or remove a passkey",
-	"sessions_revoke": "Sign out your other devices",
-	"contact_change":  "Change your phone number",
+	"withdrawal":          "Withdraw funds",
+	"mfa_change":          "Change two-step verification",
+	"passkey_change":      "Add or remove a passkey",
+	"sessions_revoke":     "Sign out your other devices",
+	"contact_change":      "Change your phone number",
+	"bank_account_change": "Add or remove a bank account",
 }
 
 const (

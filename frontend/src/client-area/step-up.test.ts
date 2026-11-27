@@ -30,9 +30,12 @@ describe('step-up', () => {
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(respond(403, required))
-      .mockResolvedValueOnce(respond(201, { transaction: {}, balance: 5 }));
+      .mockResolvedValueOnce(respond(201, { id: 1, status: 'pending' }));
     const confirm = vi.fn().mockResolvedValue('step-up-token');
-    await client(fetchImpl, confirm).withdraw({ login: '1010', amount: 5, method: 'Bank card' });
+    await client(fetchImpl, confirm).createWithdrawal(
+      { amount: 5, source: 'wallet' },
+      'key-0123456789',
+    );
 
     expect(confirm).toHaveBeenCalledWith({
       action: 'withdrawal',
@@ -45,13 +48,18 @@ describe('step-up', () => {
     expect((first.headers as Record<string, string>)['X-Step-Up']).toBeUndefined();
     expect((second.headers as Record<string, string>)['X-Step-Up']).toBe('step-up-token');
     expect(second.body).toBe(first.body);
+    // The repeat is the same request: same key, so never a second withdrawal.
+    expect((second.headers as Record<string, string>)['Idempotency-Key']).toBe('key-0123456789');
   });
 
   it('changes nothing when the person cancels', async () => {
     const fetchImpl = vi.fn().mockImplementation(() => Promise.resolve(respond(403, required)));
     const confirm = vi.fn().mockResolvedValue(null);
     await expect(
-      client(fetchImpl, confirm).withdraw({ login: '1010', amount: 5, method: 'Bank card' }),
+      client(fetchImpl, confirm).createWithdrawal(
+        { amount: 5, source: 'wallet' },
+        'key-0123456789',
+      ),
     ).rejects.toMatchObject({ kind: 'canceled', code: 'step_up_cancelled' });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
@@ -60,7 +68,10 @@ describe('step-up', () => {
     const fetchImpl = vi.fn().mockImplementation(() => Promise.resolve(respond(403, required)));
     const confirm = vi.fn().mockResolvedValue('stale-token');
     await expect(
-      client(fetchImpl, confirm).withdraw({ login: '1010', amount: 5, method: 'Bank card' }),
+      client(fetchImpl, confirm).createWithdrawal(
+        { amount: 5, source: 'wallet' },
+        'key-0123456789',
+      ),
     ).rejects.toMatchObject({ code: 'step_up_required' });
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
@@ -74,7 +85,10 @@ describe('step-up', () => {
       );
     const confirm = vi.fn();
     await expect(
-      client(fetchImpl, confirm).withdraw({ login: '1010', amount: 5, method: 'Bank card' }),
+      client(fetchImpl, confirm).createWithdrawal(
+        { amount: 5, source: 'wallet' },
+        'key-0123456789',
+      ),
     ).rejects.toMatchObject({ code: 'withdrawal_hold', message: 'Withdrawals are paused.' });
     expect(confirm).not.toHaveBeenCalled();
   });

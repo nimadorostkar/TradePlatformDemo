@@ -16,6 +16,7 @@ import { Card, Chip, ErrorNotice, Notice, PageHeader, SectionTitle } from '../co
 import { DataTable, type Column } from '../components/DataTable';
 import { QrCode } from '../components/QrCode';
 import { errorReference } from '../components/format';
+import { endpointLabel } from '../money';
 
 /**
  * Sign-in security: the password, two-step verification (an authenticator
@@ -778,8 +779,13 @@ const EVENT_TEXT: Record<string, string> = {
   identity_submitted: 'Identity submitted',
   address_submitted: 'Address submitted',
   deposit: 'Deposit',
+  deposit_requested: 'Deposit started',
   withdrawal: 'Withdrawal',
+  withdrawal_requested: 'Withdrawal requested',
+  withdrawal_cancelled: 'Withdrawal cancelled',
   transfer: 'Transfer',
+  bank_account_added: 'Bank account added',
+  bank_account_removed: 'Bank account removed',
 };
 
 const ACTION_TEXT: Record<string, string> = {
@@ -788,6 +794,7 @@ const ACTION_TEXT: Record<string, string> = {
   passkey_change: 'passkeys',
   sessions_revoke: 'signing out devices',
   contact_change: 'phone number',
+  bank_account_change: 'bank account',
 };
 
 function eventDetail(e: ActivityEvent): string {
@@ -814,6 +821,15 @@ function eventDetail(e: ActivityEvent): string {
   const from = num('from');
   const to = num('to');
   if (from !== null && to !== null) parts.push(`#${from} → #${to}`);
+  const source = str('source');
+  const target = str('target');
+  if (source && target) parts.push(`${endpointLabel(source)} → ${endpointLabel(target)}`);
+  else if (source) parts.push(`from ${endpointLabel(source).toLowerCase()}`);
+  else if (target) parts.push(`to ${endpointLabel(target).toLowerCase()}`);
+  const last4 = str('last4');
+  if (last4) parts.push(`•••• ${last4}`);
+  const operation = str('operation');
+  if (operation) parts.push(operation);
   const phone = str('to');
   if (phone) parts.push(phone);
   const until = str('until');

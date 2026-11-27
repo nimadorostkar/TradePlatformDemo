@@ -19,16 +19,22 @@ function api(response: { status: number; body?: unknown }, crmToken: string | nu
 }
 
 describe('ClientAreaApi', () => {
-  it('sends the CRM bearer token and JSON bodies', async () => {
-    const { api: client, fetchImpl } = api({ status: 201, body: { transaction: {}, balance: 10 } });
-    await client.deposit({ login: '1010', amount: 10, method: 'Bank card' });
+  it('sends the CRM bearer token, JSON bodies and the idempotency key', async () => {
+    const { api: client, fetchImpl } = api({ status: 201, body: { id: 1, status: 'pending' } });
+    await client.createDeposit(
+      { amount: 10, method: 'card', target: 'wallet', returnPath: '/payments/deposit' },
+      'key-0123456789',
+    );
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe('/crm/client-api/deposit');
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer crm-token');
+    expect(url).toBe('/crm/client-api/deposits');
+    const headers = init.headers as Record<string, string>;
+    expect(headers.Authorization).toBe('Bearer crm-token');
+    expect(headers['Idempotency-Key']).toBe('key-0123456789');
     expect(JSON.parse(String(init.body))).toEqual({
-      login: '1010',
       amount: 10,
-      method: 'Bank card',
+      method: 'card',
+      target: 'wallet',
+      returnPath: '/payments/deposit',
     });
   });
 
@@ -38,7 +44,7 @@ describe('ClientAreaApi', () => {
       body: { error: 'complete your profile to enable withdrawals', code: 'verification_required' },
     });
     await expect(
-      client.withdraw({ login: '1010', amount: 5, method: 'Bank card' }),
+      client.createWithdrawal({ amount: 5, source: 'wallet' }, 'key-0123456789'),
     ).rejects.toMatchObject({
       kind: 'validation',
       code: 'verification_required',
