@@ -14,6 +14,8 @@ import {
   Clock,
   ExternalLink,
   FileText,
+  Gift,
+  Handshake,
   History,
   Home,
   KeyRound,
@@ -76,6 +78,8 @@ const EducationPage = lazy(() => import('./pages/EducationPage'));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
 const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const SupportPage = lazy(() => import('./pages/SupportPage'));
+const PartnershipPage = lazy(() => import('./pages/PartnershipPage'));
+const RewardsPage = lazy(() => import('./pages/RewardsPage'));
 
 /** The page each route shows. A route with no page yet falls back to the Dashboard. */
 const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
@@ -94,6 +98,8 @@ const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
   documents: () => <DocumentsPage />,
   notifications: () => <NotificationsPage />,
   support: () => <SupportPage />,
+  partnership: () => <PartnershipPage />,
+  rewards: () => <RewardsPage />,
 };
 
 function pageFor(route: Route): ReactNode {
@@ -129,6 +135,14 @@ const NAV: { title: string; icon: typeof Wallet; items: NavItem[] }[] = [
       { label: 'Withdrawal', to: 'withdrawal', icon: ArrowUpFromLine },
       { label: 'Transfer', to: 'transfer', icon: ArrowLeftRight },
       { label: 'History', to: 'history', icon: History },
+    ],
+  },
+  {
+    title: 'Partners',
+    icon: Handshake,
+    items: [
+      { label: 'Partnership', to: 'partnership', icon: Handshake },
+      { label: 'Rewards', to: 'rewards', icon: Gift },
     ],
   },
   {

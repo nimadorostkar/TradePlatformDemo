@@ -49,6 +49,9 @@ const (
 	ledgerExternal = "external"
 	ledgerMT5      = "mt5"
 	ledgerFees     = "fees"
+	// The firm's budget for partner rebates and promotion bonuses.
+	ledgerRebates    = "rebates"
+	ledgerPromotions = "promotions"
 )
 
 func clientLedgerAccount(account string) bool {
@@ -67,7 +70,7 @@ type MoneyOp struct {
 	ID       int64
 	UserID   int64
 	Key      string
-	Kind     string // deposit | withdrawal | transfer
+	Kind     string // deposit | withdrawal | transfer | rebate | bonus
 	Status   string
 	Phase    string // checkout | wire | broker | broker_in | review | ""
 	Amount   int64  // minor units, what the client asked for (a deposit: what the PSP reported)

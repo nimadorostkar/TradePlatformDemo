@@ -59,7 +59,8 @@ export interface ClientTransaction {
 }
 
 /** Where money moves from or to: the wallet, a trading account, or outside the firm. */
-export type MoneyEndpoint = 'wallet' | 'external' | `login:${string}`;
+export type MoneyEndpoint =
+  'wallet' | 'external' | 'bonus' | 'rebates' | 'promotions' | `login:${string}`;
 
 export type OperationStatus = 'pending' | 'applied' | 'failed' | 'rejected' | 'cancelled';
 
@@ -72,7 +73,7 @@ export interface Allocation {
 export interface MoneyOperation {
   id: number;
   reference: string;
-  kind: 'deposit' | 'withdrawal' | 'transfer';
+  kind: 'deposit' | 'withdrawal' | 'transfer' | 'rebate' | 'bonus';
   status: OperationStatus;
   /** checkout | wire | broker | broker_in | review, or '' once finished. */
   phase: string;
@@ -393,6 +394,129 @@ export interface AssistantState {
   available: boolean;
   conversation: AssistantConversation | null;
   limits: { messageLength: number; turns: number; perHour: number };
+}
+
+// ── Partner programme ───────────────────────────────────────────────────────
+
+export type PartnerStatus = 'pending' | 'approved' | 'rejected';
+
+export interface Partner {
+  status: PartnerStatus;
+  website: string;
+  promotion: string;
+  audience: string;
+  /** Why an application was turned down. */
+  reason: string;
+  /** 'wallet' or 'login:N'. */
+  payout: string;
+  payoutLabel: string;
+  appliedAt: string;
+  decidedAt: string | null;
+  /** Approved partners only. */
+  code?: string;
+  link?: string;
+}
+
+export interface ReferredClient {
+  /** Initials only. */
+  client: string;
+  /** Masked, like k•••@e•••.com. */
+  email: string;
+  joinedAt: string;
+  trades: number;
+  lots: number;
+  earned: number;
+}
+
+export interface PartnerRebate {
+  id: number;
+  deal: number;
+  client: string;
+  symbol: string;
+  lots: number;
+  amount: number;
+  status: 'pending' | 'paid';
+  /** The payment's reference once paid. */
+  reference: string;
+  createdAt: string;
+}
+
+export interface PartnerView {
+  programme: { rebatePerLot: number; minimumPayout: number; currency: string; eligible: boolean };
+  partner: Partner | null;
+  stats?: {
+    referred: number;
+    trading: number;
+    lots: number;
+    earned: number;
+    paid: number;
+    unpaid: number;
+  };
+  referrals?: ReferredClient[];
+  rebates?: PartnerRebate[];
+  payoutOptions?: Array<{ value: string; label: string }>;
+}
+
+export interface PartnerApplication {
+  website: string;
+  promotion: string;
+  audience: string;
+}
+
+// ── Rewards ─────────────────────────────────────────────────────────────────
+
+export interface RewardTier {
+  id: string;
+  name: string;
+  min: number;
+}
+
+export interface Promotion {
+  code: string;
+  title: string;
+  description: string;
+  bonus: number;
+  minTier: string;
+  needsDeposit: boolean;
+  redeemed: boolean;
+  /** Not yet taken: whether the client may, and why not. */
+  eligible?: boolean;
+  reason?: string;
+  /** Taken: when, under which terms version, and the bonus payment. */
+  redeemedAt?: string;
+  termsVersion?: string;
+  reference?: string;
+}
+
+export interface PointsEntry {
+  id: number;
+  points: number;
+  reason: string;
+  detail: string;
+  deal: number;
+  createdAt: string;
+}
+
+export type RewardsView =
+  | { enabled: false }
+  | {
+      enabled: true;
+      pointsPerLot: number;
+      points: number;
+      tier: RewardTier;
+      next: (RewardTier & { remaining: number }) | null;
+      tiers: RewardTier[];
+      history: PointsEntry[];
+      promotions: Promotion[];
+      terms: { id: string; title: string; version: string; accepted: string };
+    };
+
+export interface Redemption {
+  code: string;
+  bonus: number;
+  termsVersion: string;
+  reference: string;
+  redeemedAt: string;
 }
 
 export interface TicketInput {
@@ -1076,6 +1200,36 @@ export class ClientAreaApi {
     return this.request<SupportTicket>('/client-api/support/assistant/handoff', {
       method: 'POST',
       body: { category, note },
+    });
+  }
+
+  // ── Partner programme and rewards ───────────────────────────────────────
+
+  partners(signal?: AbortSignal) {
+    return this.request<PartnerView>('/client-api/partners', { signal });
+  }
+
+  applyAsPartner(input: PartnerApplication) {
+    return this.request<Partner>('/client-api/partners/apply', { method: 'POST', body: input });
+  }
+
+  /** Needs a step-up; request() asks for it and retries. */
+  setPartnerPayout(payout: string) {
+    return this.request<Partner>('/client-api/partners/payout', {
+      method: 'POST',
+      body: { payout },
+    });
+  }
+
+  rewards(signal?: AbortSignal) {
+    return this.request<RewardsView>('/client-api/rewards', { signal });
+  }
+
+  /** Takes a promotion under the Bonus and Promotion Terms at termsVersion. */
+  redeemPromotion(code: string, termsVersion: string) {
+    return this.request<Redemption>('/client-api/rewards/promotions', {
+      method: 'POST',
+      body: { code, termsVersion },
     });
   }
 

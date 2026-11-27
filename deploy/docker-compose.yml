@@ -107,6 +107,10 @@ services:
       # Support assistant (Claude): off until AI_AGENT_API_KEY is set in deploy/.env.
       AI_AGENT_API_KEY: ${AI_AGENT_API_KEY:-}
       AI_AGENT_MODEL: ${AI_AGENT_MODEL:-}
+      # Partner programme and rewards.
+      IB_REBATE_PER_LOT: ${IB_REBATE_PER_LOT:-5}
+      REWARDS_ENABLED: ${REWARDS_ENABLED:-true}
+      REWARDS_POINTS_PER_LOT: ${REWARDS_POINTS_PER_LOT:-10}
     volumes:
       - brokerdata:/data
     depends_on:

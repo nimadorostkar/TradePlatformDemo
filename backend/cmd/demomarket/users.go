@@ -212,6 +212,7 @@ type UserStore interface {
 	NotificationStore
 	SupportStore
 	AssistantStore
+	RewardsStore
 }
 
 func normalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
@@ -380,6 +381,10 @@ func openPGStore(ctx context.Context, dsn string) (*pgStore, error) {
 	if _, err := pool.Exec(ctx, assistantSchema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("migrate assistant schema: %w", err)
+	}
+	if _, err := pool.Exec(ctx, rewardsSchema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate rewards schema: %w", err)
 	}
 	s := &pgStore{pool: pool}
 	if err := s.seed(ctx); err != nil {
@@ -659,6 +664,7 @@ type memStore struct {
 	notifPrefs map[int64]map[string]NotificationPref
 	support    memSupport
 	assistant  memAssistant
+	rewards    memRewards
 }
 
 type session struct {

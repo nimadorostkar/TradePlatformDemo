@@ -48,6 +48,7 @@ var stepUpActions = map[string]string{
 	"sessions_revoke":     "Sign out your other devices",
 	"contact_change":      "Change your phone number",
 	"bank_account_change": "Add or remove a bank account",
+	"partner_payout":      "Change where your partner rebates are paid",
 }
 
 const (

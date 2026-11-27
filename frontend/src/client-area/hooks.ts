@@ -36,6 +36,8 @@ export const paKeys = {
   support: ['pa', 'support'] as const,
   tickets: ['pa', 'support', 'tickets'] as const,
   assistant: ['pa', 'support', 'assistant'] as const,
+  partners: ['pa', 'partners'] as const,
+  rewards: ['pa', 'rewards'] as const,
 };
 
 export function useClientAreaApi(): ClientAreaApi {
@@ -223,6 +225,24 @@ export function useAssistant(enabled: boolean) {
     queryKey: paKeys.assistant,
     queryFn: ({ signal }) => api.assistant(signal),
     enabled,
+  });
+}
+
+/** The partner programme: the application, or the link, referrals and rebates. */
+export function usePartners() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.partners,
+    queryFn: ({ signal }) => api.partners(signal),
+  });
+}
+
+/** Points, tier and promotions. */
+export function useRewards() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.rewards,
+    queryFn: ({ signal }) => api.rewards(signal),
   });
 }
 

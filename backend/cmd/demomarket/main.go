@@ -426,6 +426,9 @@ func main() {
 		log.Fatalf("security: %v", err)
 	}
 	sec.mount(mux)
+	// partners is set once the client area is built, below; registration
+	// uses it to record who referred the new client.
+	var partners *partnerService
 	// Self-service registration: a new user with one funded demo account.
 	mux.HandleFunc("/client-api/register", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -434,6 +437,7 @@ func main() {
 		}
 		var req struct {
 			Email, Password string
+			ReferralCode    string `json:"referralCode"`
 			Profile
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
@@ -453,6 +457,9 @@ func main() {
 				broker.Reset(a.Login, a.Balance)
 			}
 			sec.audit(r, u.ID, "registered", nil)
+			if req.ReferralCode != "" && partners != nil {
+				partners.recordReferral(r.Context(), u.ID, req.ReferralCode)
+			}
 			writeJSON(w, http.StatusCreated, map[string]any{"id": u.ID, "email": u.Email, "name": u.Name, "accounts": logins, "user": userDTO(u)})
 		case errors.Is(err, errEmailTaken):
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "email already registered"})
@@ -508,9 +515,21 @@ func main() {
 		log.Printf("support assistant: off (AI_AGENT_API_KEY is not set)")
 	}
 	area.support = support
+	partners, err = newPartners(area)
+	if err != nil {
+		log.Fatalf("partners: %v", err)
+	}
+	area.partners = partners
+	rewards, err := newRewards(area, partners)
+	if err != nil {
+		log.Fatalf("rewards: %v", err)
+	}
+	area.rewards = rewards
+	log.Printf("partners: %s USD rebate per lot; rewards: %v", money(partners.rebatePerLot), map[bool]string{true: "on", false: "off"}[rewards.enabled])
 	area.mount(mux)
 	go pay.run(context.Background())
 	go kyc.run(context.Background())
+	go rewards.run(context.Background())
 	mountPortalConfig(mux, writeJSON)
 
 	// ── Admin (ADMIN_TOKEN): list users, enable/disable ──────────────────────
@@ -526,6 +545,7 @@ func main() {
 	pay.mountAdmin(mux, adminOnly)
 	kyc.mountAdmin(mux, adminOnly)
 	support.mountAdmin(mux, adminOnly)
+	partners.mountAdmin(mux, adminOnly)
 	mux.HandleFunc("/admin/users", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		list, err := users.ListUsers(r.Context())
 		if err != nil {

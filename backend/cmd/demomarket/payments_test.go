@@ -37,6 +37,7 @@ func (e *secEnv) admin() {
 	e.pay.mountAdmin(e.mux, only)
 	e.kyc.mountAdmin(e.mux, only)
 	e.support.mountAdmin(e.mux, only)
+	e.partners.mountAdmin(e.mux, only)
 }
 
 // form posts the hosted checkout's form; it returns the status and Location.

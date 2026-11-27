@@ -12,6 +12,9 @@ import { formatMoney } from './hooks';
 export function endpointLabel(endpoint: MoneyEndpoint | string): string {
   if (endpoint === 'wallet') return 'Wallet';
   if (endpoint === 'external') return 'Outside XFIV';
+  if (endpoint === 'bonus') return 'Bonus balance';
+  if (endpoint === 'rebates') return 'Partner rebates';
+  if (endpoint === 'promotions') return 'Promotion';
   if (endpoint.startsWith('login:')) return `Account #${endpoint.slice(6)}`;
   return endpoint;
 }
@@ -36,7 +39,7 @@ export interface FinancialRow {
   id: string;
   reference: string;
   date: string;
-  kind: 'deposit' | 'withdrawal' | 'transfer';
+  kind: MoneyOperation['kind'];
   title: string;
   direction: Direction;
   amount: number;
@@ -69,7 +72,7 @@ export function rowFromOperation(op: MoneyOperation): FinancialRow {
     // Nothing came in or went out of an operation that did not happen.
     direction: UNDONE.has(op.status)
       ? 'internal'
-      : op.kind === 'deposit'
+      : op.kind === 'deposit' || op.kind === 'rebate' || op.kind === 'bonus'
         ? 'in'
         : op.kind === 'withdrawal'
           ? 'out'

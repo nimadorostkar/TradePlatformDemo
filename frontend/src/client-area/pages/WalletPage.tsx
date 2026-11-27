@@ -48,7 +48,12 @@ export default function WalletPage() {
         />
       )}
       {wallet.data && (
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <div
+          className={cn(
+            'mb-6 grid gap-4 sm:grid-cols-3',
+            wallet.data.bonus > 0 && 'sm:grid-cols-2 lg:grid-cols-4',
+          )}
+        >
           <Card className="p-5">
             <Stat
               label="Available"
@@ -71,6 +76,15 @@ export default function WalletPage() {
               hint="Available and held together"
             />
           </Card>
+          {wallet.data.bonus > 0 && (
+            <Card className="p-5">
+              <Stat
+                label="Bonus"
+                value={formatMoney(wallet.data.bonus, wallet.data.currency)}
+                hint="From promotions; kept apart from your own money"
+              />
+            </Card>
+          )}
         </div>
       )}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">

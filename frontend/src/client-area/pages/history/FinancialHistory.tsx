@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine } from 'lucide-react';
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Gift, HandCoins } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
 import { formatDateTime, formatMoney, useOperations, useTransactions } from '../../hooks';
 import { financialRows, type FinancialRow } from '../../money';
@@ -7,9 +7,19 @@ import { Segmented } from '../../components/ui';
 import { DataTable, type Column } from '../../components/DataTable';
 import { StatusPill } from '../../components/status';
 
-type Filter = 'all' | 'deposit' | 'withdrawal' | 'transfer';
+type Filter = 'all' | 'deposit' | 'withdrawal' | 'transfer' | 'rewards';
 
-const ICON = { deposit: ArrowDownToLine, withdrawal: ArrowUpFromLine, transfer: ArrowLeftRight };
+const ICON = {
+  deposit: ArrowDownToLine,
+  withdrawal: ArrowUpFromLine,
+  transfer: ArrowLeftRight,
+  rebate: HandCoins,
+  bonus: Gift,
+};
+
+const matches = (r: FinancialRow, filter: Filter) =>
+  filter === 'all' ||
+  (filter === 'rewards' ? r.kind === 'rebate' || r.kind === 'bonus' : r.kind === filter);
 
 const sign = (r: FinancialRow) => (r.direction === 'out' ? -1 : r.direction === 'in' ? 1 : 0);
 
@@ -99,10 +109,7 @@ export function FinancialHistory() {
     () => financialRows(operations.data, transactions.data),
     [operations.data, transactions.data],
   );
-  const rows = useMemo(
-    () => all?.filter((r) => filter === 'all' || r.kind === filter),
-    [all, filter],
-  );
+  const rows = useMemo(() => all?.filter((r) => matches(r, filter)), [all, filter]);
   return (
     <DataTable
       rows={rows}
@@ -130,6 +137,7 @@ export function FinancialHistory() {
             { value: 'deposit', label: 'Deposits' },
             { value: 'withdrawal', label: 'Withdrawals' },
             { value: 'transfer', label: 'Transfers' },
+            { value: 'rewards', label: 'Rebates and bonuses' },
           ]}
         />
       }

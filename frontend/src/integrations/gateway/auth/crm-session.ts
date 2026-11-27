@@ -17,6 +17,7 @@ import {
 } from './auth-session';
 import type { TokenStore } from './token-store';
 import { deviceId } from '../../device-id';
+import { clearReferral, pendingReferral } from './referral';
 
 /**
  * CRM-backed session.
@@ -220,6 +221,7 @@ export class CrmAuthSession implements AuthSession {
     input: { email: string; password: string; name?: string } & Partial<ProfileInput>,
     signal?: AbortSignal,
   ): Promise<{ id: number; email: string; accounts: string[] }> {
+    const referral = safePendingReferral();
     let response: Response;
     try {
       response = await this.fetchImpl(`${this.crmBaseUrl}/client-api/register`, {
@@ -235,6 +237,8 @@ export class CrmAuthSession implements AuthSession {
           ...(input.city ? { city: input.city } : {}),
           ...(input.language ? { language: input.language } : {}),
           ...(input.timezone ? { timezone: input.timezone } : {}),
+          // The partner whose link brought them here, if any.
+          ...(referral ? { referralCode: referral } : {}),
         }),
         signal,
         credentials: 'omit',
@@ -249,6 +253,7 @@ export class CrmAuthSession implements AuthSession {
       error?: string;
     };
     if (response.status === 201 && typeof body.id === 'number') {
+      if (referral) clearReferral();
       return {
         id: body.id,
         email: body.email ?? input.email,
@@ -845,4 +850,13 @@ function contractError(): TradingError {
     message: 'The sign-in service returned unexpected data.',
     code: 'contract.crm-login',
   });
+}
+
+/** The kept referral code; none where storage is unavailable. */
+function safePendingReferral(): string | null {
+  try {
+    return typeof window === 'undefined' ? null : pendingReferral();
+  } catch {
+    return null;
+  }
 }

@@ -231,7 +231,7 @@ func loginOf(ref string) int64 {
 // operation and step always give the same comment, which is what makes a
 // repeated step findable.
 func opComment(op *MoneyOp, leg string) string {
-	label := map[string]string{"deposit": "Deposit", "withdrawal": "Withdrawal", "transfer": "Transfer"}[op.Kind]
+	label := map[string]string{"deposit": "Deposit", "withdrawal": "Withdrawal", "transfer": "Transfer", "rebate": "Rebate", "bonus": "Bonus"}[op.Kind]
 	c := fmt.Sprintf("%s op:%d", label, op.ID)
 	if leg != "" {
 		c += ":" + leg
@@ -519,6 +519,13 @@ func opTitle(op *MoneyOp) string {
 		return "Deposit to " + endpointText(op.Target)
 	case "withdrawal":
 		return "Withdrawal from " + endpointText(op.Source)
+	case "rebate":
+		return "Partner rebate to " + endpointText(op.Target)
+	case "bonus":
+		if code, ok := op.Detail["promo"].(string); ok {
+			return "Promotion bonus (" + code + ")"
+		}
+		return "Promotion bonus"
 	}
 	return "Transfer from " + endpointText(op.Source) + " to " + endpointText(op.Target)
 }
@@ -710,13 +717,13 @@ func (p *payments) brokerPhase(ctx context.Context, op *MoneyOp, apply bool) (*M
 		}
 		return p.recordDeal(ctx, op, dst, a, "in", t, opChange{Status: opApplied, DealIn: &t})
 
-	case op.Kind == "deposit":
+	case op.Kind == "deposit" || op.Kind == "rebate":
 		net := a - op.Fee
 		t, err := p.brokerStep(op, dst, net, "in", apply)
 		if err != nil {
 			// The money is the client's either way: it lands in the wallet.
 			return p.advance(ctx, op, opChange{Status: opApplied, Entries: move(ledgerHold, ledgerWallet, net),
-				Failure: strp(friendly(err) + " The deposit was credited to your wallet instead."), Detail: map[string]any{"landedIn": ledgerWallet}})
+				Failure: strp(friendly(err) + " The " + map[string]string{"deposit": "deposit", "rebate": "rebate"}[op.Kind] + " was credited to your wallet instead."), Detail: map[string]any{"landedIn": ledgerWallet}})
 		}
 		return p.recordDeal(ctx, op, dst, net, "in", t, opChange{Status: opApplied, Entries: move(ledgerHold, ledgerMT5, net), DealIn: &t})
 

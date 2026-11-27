@@ -786,6 +786,9 @@ const EVENT_TEXT: Record<string, string> = {
   transfer: 'Transfer',
   bank_account_added: 'Bank account added',
   bank_account_removed: 'Bank account removed',
+  partner_applied: 'Applied to the partner programme',
+  partner_payout_changed: 'Partner rebate payout changed',
+  promotion_taken: 'Promotion taken',
 };
 
 const ACTION_TEXT: Record<string, string> = {
@@ -795,6 +798,7 @@ const ACTION_TEXT: Record<string, string> = {
   sessions_revoke: 'signing out devices',
   contact_change: 'phone number',
   bank_account_change: 'bank account',
+  partner_payout: 'partner payout',
 };
 
 function eventDetail(e: ActivityEvent): string {

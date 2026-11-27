@@ -1433,6 +1433,39 @@ func (b *demoBroker) DealByComment(login int64, comment string) (int64, bool) {
 	return 0, false
 }
 
+// ClosingDealsAfter lists the deals that closed (all or part of) a position
+// with a ticket after the given one, oldest first, at most limit. Tickets
+// come from one sequence under the engine's lock, so a reader that moves
+// its cursor to the last ticket it was given never misses one.
+func (b *demoBroker) ClosingDealsAfter(after int64, limit int) []deal {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	var out []deal
+	for _, a := range b.accounts {
+		for i := len(a.Deals) - 1; i >= 0; i-- {
+			d := a.Deals[i]
+			if d.Ticket <= after {
+				break
+			}
+			if (d.Action == 0 || d.Action == 1) && d.Entry == 1 {
+				out = append(out, *d)
+			}
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Ticket < out[j].Ticket })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out
+}
+
+// LastTicket is the most recent ticket given out.
+func (b *demoBroker) LastTicket() int64 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.nextTicket - 1
+}
+
 func balanceDeal(a *account, comment string) *deal {
 	for i := len(a.Deals) - 1; i >= 0; i-- {
 		if d := a.Deals[i]; d.Action == 2 && d.Comment == comment {

@@ -18,14 +18,16 @@ import (
 // secEnv is the client-area HTTP surface on an in-memory store: the
 // security endpoints plus the money routes they gate.
 type secEnv struct {
-	t       *testing.T
-	mux     *http.ServeMux
-	users   UserStore
-	sec     *securityService
-	pay     *payments
-	kyc     *kycService
-	support *supportService
-	broker  *demoBroker
+	t        *testing.T
+	mux      *http.ServeMux
+	users    UserStore
+	sec      *securityService
+	pay      *payments
+	kyc      *kycService
+	support  *supportService
+	partners *partnerService
+	rewards  *rewardsService
+	broker   *demoBroker
 }
 
 var t0 = context.Background()
@@ -76,8 +78,18 @@ func newSecEnvOn(t *testing.T, pg *pgStore) *secEnv {
 	area.kyc = kyc
 	support := newSupport(area)
 	area.support = support
+	partners, err := newPartners(area)
+	if err != nil {
+		t.Fatal(err)
+	}
+	area.partners = partners
+	rewards, err := newRewards(area, partners)
+	if err != nil {
+		t.Fatal(err)
+	}
+	area.rewards = rewards
 	area.mount(mux)
-	return &secEnv{t: t, mux: mux, users: users, sec: sec, pay: pay, kyc: kyc, support: support, broker: broker}
+	return &secEnv{t: t, mux: mux, users: users, sec: sec, pay: pay, kyc: kyc, support: support, partners: partners, rewards: rewards, broker: broker}
 }
 
 // eachStore runs a test on the in-memory store and, when

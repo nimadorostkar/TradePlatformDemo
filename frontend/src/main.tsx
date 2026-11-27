@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@/app/App';
 import { env, EnvValidationError } from '@/app/config/env';
+import { captureReferral } from '@/integrations/gateway/auth/referral';
 import '@/styles/global.css';
 
 /**
@@ -26,6 +27,13 @@ function bootstrap(): void {
       error instanceof EnvValidationError ? error.message : `Configuration error: ${String(error)}`;
     container.appendChild(pre);
     return;
+  }
+
+  // A partner's ?ref= link: kept for registration, taken out of the address.
+  try {
+    captureReferral();
+  } catch {
+    // Never block the app over a referral.
   }
 
   createRoot(container).render(

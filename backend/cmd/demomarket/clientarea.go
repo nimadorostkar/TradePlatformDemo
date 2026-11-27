@@ -239,8 +239,12 @@ type clientArea struct {
 	kyc *kycService
 	// support runs the help desk (support.go); nil only in tests.
 	support *supportService
-	write   func(w http.ResponseWriter, status int, v any)
-	bearer  func(r *http.Request) string
+	// partners runs the partner programme (partners.go) and rewards the
+	// loyalty programme (rewards.go); nil only in tests.
+	partners *partnerService
+	rewards  *rewardsService
+	write    func(w http.ResponseWriter, status int, v any)
+	bearer   func(r *http.Request) string
 }
 
 func (c *clientArea) audit(r *http.Request, userID int64, kind string, detail map[string]any) {
@@ -418,6 +422,12 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 	}
 	if c.kyc != nil {
 		c.kyc.mount(mux)
+	}
+	if c.partners != nil {
+		c.partners.mount(mux)
+	}
+	if c.rewards != nil {
+		c.rewards.mount(mux)
 	}
 
 	mux.HandleFunc("/client-api/transactions", func(w http.ResponseWriter, r *http.Request) {
