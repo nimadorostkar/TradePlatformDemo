@@ -1,7 +1,8 @@
-import { useCallback, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
 import { KeyRound } from 'lucide-react';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { BrandedLoader } from '@/components/ui/BrandedLoader';
 import { cn } from '@/components/ui/cn';
 import { useBrand } from '@/app/providers/brand-provider';
 import { useServices } from '@/app/providers/services';
@@ -10,6 +11,8 @@ import { useSessionStore } from '@/stores/session-store';
 import type { MfaChallenge, SecondFactor } from '@/integrations/gateway/auth/crm-session';
 import { getPasskey, PasskeyCancelled, passkeysSupported } from '@/integrations/webauthn';
 import { COUNTRIES } from './countries';
+import { forgetSignupRequest, leaveForReturnUrl, signupRequested } from './arrival';
+import { forgetSignedOut } from './sign-out';
 
 /**
  * Sign-in.
@@ -23,8 +26,12 @@ import { COUNTRIES } from './countries';
  * gateway's HttpOnly restore cookies (SESSION_RESTORE_TTL) instead, and rides
  * along to the CRM so the CRM token those cookies carry lives as long as the
  * cookies do. Unchecked, every one of them is browser-session-only.
+ *
+ * In the client area, ?signup=1 opens the registration form, and a kept
+ * ?returnUrl= (XFIV Trade's address) is where every successful sign-in or
+ * registration goes next (features/auth/arrival.ts).
  */
-export function SignInScreen() {
+export function SignInScreen({ notice }: { notice?: ReactNode } = {}) {
   const brand = useBrand();
   const services = useServices();
   const setStatus = useSessionStore((s) => s.setStatus);
@@ -38,7 +45,9 @@ export function SignInScreen() {
   // Registration lives on the same screen: a new visitor creates a demo
   // account (user + funded account in the CRM's user store) and is signed in
   // with it immediately.
-  const [mode, setMode] = useState<'sign-in' | 'register'>('sign-in');
+  const [mode, setMode] = useState<'sign-in' | 'register'>(() =>
+    signupRequested() ? 'register' : 'sign-in',
+  );
   // Off by default (MED-02): a 30-day session is an opt-in, not a surprise.
   const [remember, setRemember] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -46,10 +55,20 @@ export function SignInScreen() {
   const [error, setError] = useState<string | null>(null);
   // Set when the password was right and the account asks for a second step.
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
+  // Signed in, and on the way to the address the visitor came from.
+  const [leaving, setLeaving] = useState(false);
 
+  // Every way in ends here: password, authenticator or recovery code,
+  // passkey (alone or as the second step) and registration.
   const signedIn = useCallback(
     (username: string) => {
+      forgetSignupRequest();
+      forgetSignedOut();
       setUsername(username);
+      if (leaveForReturnUrl()) {
+        setLeaving(true);
+        return;
+      }
       setStatus('signed-in');
     },
     [setStatus, setUsername],
@@ -139,6 +158,10 @@ export function SignInScreen() {
     ],
   );
 
+  if (leaving) {
+    return <BrandedLoader label="Signed in. Taking you back…" />;
+  }
+
   if (challenge) {
     return (
       <SecondStep
@@ -172,6 +195,15 @@ export function SignInScreen() {
               : `Sign in with your ${brand.brokerName} account`}
           </p>
         </div>
+
+        {notice && (
+          <div
+            role="status"
+            className="mb-3 rounded-lg border border-[var(--border-default)] bg-[var(--background-secondary)] px-4 py-2.5 text-center text-sm text-text-primary"
+          >
+            {notice}
+          </div>
+        )}
 
         <form
           onSubmit={onSubmit}

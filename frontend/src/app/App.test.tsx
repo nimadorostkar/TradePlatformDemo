@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useSessionStore } from '@/stores/session-store';
@@ -22,12 +22,22 @@ const getTokens = vi.fn();
 const renew = vi.fn();
 const fetchCapabilities = vi.fn();
 const pullWorkspace = vi.fn();
+const restore = vi.fn();
+const endSession = vi.fn();
 
 // The container must be a STABLE reference: the real one comes from a useMemo
 // in ServicesProvider, and the account-loading effect depends on its identity.
 // Returning a fresh object each render would re-run the effect forever.
 const servicesStub = {
-  auth: { listAccounts, renew, signOut: vi.fn(), signInWithCrmToken: vi.fn() },
+  auth: {
+    listAccounts,
+    renew,
+    signOut: vi.fn(),
+    signInWithCrmToken: vi.fn(),
+    getTokens,
+    restore,
+    endSession,
+  },
   tokens: { get: getTokens, subscribe: vi.fn(() => () => {}) },
   // Capability discovery never rejects in the real client; a stub that resolves
   // to nothing leaves every optional feature off, which is what these tests
@@ -49,10 +59,14 @@ vi.mock('@/app/TradingTerminalPage', () => ({
 }));
 
 vi.mock('@/features/auth/SignInScreen', () => ({
-  SignInScreen: () => <div data-testid="sign-in">sign in</div>,
+  SignInScreen: ({ notice }: { notice?: React.ReactNode }) => (
+    <div data-testid="sign-in">sign in{notice}</div>
+  ),
 }));
 
 const { AuthenticatedApp } = await import('./App');
+const { __resetSignOutForTests, wasSignedOut } = await import('@/features/auth/sign-out');
+const { RETURN_URL_KEY } = await import('@/features/auth/arrival');
 
 const account = (login: string): AccountOption => ({
   login,
@@ -204,5 +218,56 @@ describe('post-sign-in account loading', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the client area’s /sign-out address', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    __resetSignOutForTests();
+    window.history.replaceState(null, '', '/pa/sign-out');
+    getTokens.mockReturnValue(null);
+    useSessionStore.setState({ status: 'initialising' });
+  });
+  afterEach(() => {
+    window.history.replaceState(null, '', '/');
+    __resetSignOutForTests();
+  });
+
+  it('ends the session everywhere, then shows sign-in at the root with the notice', async () => {
+    const order: string[] = [];
+    restore.mockImplementation(async () => {
+      order.push('restore');
+      return { username: 'robin@example.test' };
+    });
+    endSession.mockImplementation(async () => {
+      order.push('end');
+    });
+    sessionStorage.setItem(RETURN_URL_KEY, 'http://localhost:3000/pa/accounts');
+
+    render(<AuthenticatedApp signedOutNotice={<span>You have signed out.</span>} />);
+
+    // While it runs, nothing of the client area renders.
+    expect(screen.getByText(/signing out/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('sign-in')).toHaveTextContent('You have signed out.');
+    // Restored from the gateway cookie first (the page held no token), then ended.
+    expect(order).toEqual(['restore', 'end']);
+    expect(window.location.pathname).toBe('/pa');
+    expect(useSessionStore.getState().status).toBe('signed-out');
+    expect(wasSignedOut()).toBe(true);
+    // A return address from before the sign-out is not followed afterwards.
+    expect(sessionStorage.getItem(RETURN_URL_KEY)).toBeNull();
+    expect(listAccounts).not.toHaveBeenCalled();
+  });
+
+  it('shows the notice only after a sign-out', async () => {
+    window.history.replaceState(null, '', '/pa/dashboard');
+    useSessionStore.setState({ status: 'signed-out' });
+    restore.mockResolvedValue(null);
+
+    render(<AuthenticatedApp signedOutNotice={<span>You have signed out.</span>} />);
+
+    expect(await screen.findByTestId('sign-in')).not.toHaveTextContent('You have signed out.');
+    expect(endSession).not.toHaveBeenCalled();
   });
 });

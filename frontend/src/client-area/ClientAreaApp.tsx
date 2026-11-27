@@ -39,6 +39,8 @@ import { LoadingState } from './components/ui';
 import { useBrand } from '@/app/providers/brand-provider';
 import { useServices } from '@/app/providers/services';
 import { useSessionStore } from '@/stores/session-store';
+import { resumeReturnUrl } from '@/features/auth/arrival';
+import { markSignedOut } from '@/features/auth/sign-out';
 import { applyClientAreaTheme, useClientAreaTheme } from './theme';
 import {
   ROUTES,
@@ -133,7 +135,8 @@ const NAV: { title: string; icon: typeof Wallet; items: NavItem[] }[] = [
       { label: 'My accounts', to: 'accounts', icon: LayoutGrid },
       { label: 'Trading', to: 'trading', icon: CandlestickChart },
       { label: 'Copy trading', to: 'copyTrading', icon: Copy },
-      { label: 'Trading terminal', to: 'terminal', icon: ExternalLink },
+      // Named for the product it opens (XFIV Trade), see Sidebar.
+      { label: 'terminal', to: 'terminal', icon: ExternalLink },
     ],
   },
   {
@@ -197,6 +200,18 @@ export function ClientAreaApp() {
     }
   });
   const [drawerOpen, setDrawerOpen] = useState(false);
+  // XFIV Trade's address the visitor came from, when going straight back
+  // would be a loop (features/auth/arrival.ts).
+  const [heldReturn, setHeldReturn] = useState<string | null>(null);
+
+  // Signed in already and sent here by XFIV Trade (?returnUrl=): go back once
+  // an authenticated call has worked, not on the restored token alone.
+  const meLoaded = me.isSuccess;
+  useEffect(() => {
+    if (!meLoaded) return;
+    const outcome = resumeReturnUrl();
+    if (outcome.kind === 'held') setHeldReturn(outcome.url);
+  }, [meLoaded]);
 
   // The client area's own theme, light by default (see theme.ts).
   useEffect(() => {
@@ -226,6 +241,12 @@ export function ClientAreaApp() {
   // /pa itself is not a page, and an earlier address is an alias: land on
   // the page it means without leaving a dead entry in the history.
   useEffect(() => {
+    // /sign-out is handled when the page loads (app/App.tsx): reached by an
+    // in-app link, load it.
+    if (route === ROUTES.signOut) {
+      window.location.replace(route);
+      return;
+    }
     if (pathname.replace(/\/+$/, '') !== route) {
       navigate(route, { replace: true, search: location.search ?? window.location.search });
     }
@@ -310,6 +331,7 @@ export function ClientAreaApp() {
           className="min-w-0 flex-1 overflow-y-auto focus:outline-none"
         >
           <StatusBanner serviceError={accounts.error} />
+          {heldReturn && <ReturnNotice url={heldReturn} onClose={() => setHeldReturn(null)} />}
           <VerificationBanner />
           <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
             <Suspense fallback={<LoadingState label={t('Loading…')} />}>{pageFor(route)}</Suspense>
@@ -427,6 +449,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
                 type="button"
                 role="menuitem"
                 onClick={() => {
+                  markSignedOut();
                   services.auth.signOut();
                   useSessionStore.getState().reset();
                 }}
@@ -485,6 +508,7 @@ function Sidebar({
   closeIcon?: boolean;
 }) {
   const activeLogin = useSessionStore((s) => s.activeLogin);
+  const brand = useBrand();
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
     <nav
@@ -536,7 +560,7 @@ function Sidebar({
                       icon={item.icon}
                       badge={item.badge}
                     >
-                      {t(item.label)}
+                      {item.to === 'terminal' ? productName(brand.brokerName) : t(item.label)}
                     </SidebarLink>
                   );
                 })}
@@ -612,6 +636,42 @@ function SidebarLink({
         </>
       )}
     </a>
+  );
+}
+
+/** The web terminal's name: XFIV Trade, never translated. */
+function productName(brokerName: string): string {
+  return `${brokerName} Trade`;
+}
+
+/**
+ * Signed in, sent here by XFIV Trade, and this tab went straight back to it
+ * a moment ago: going again would be a loop, so the person decides.
+ */
+function ReturnNotice({ url, onClose }: { url: string; onClose: () => void }) {
+  const brand = useBrand();
+  return (
+    <div
+      role="status"
+      className="flex flex-wrap items-center gap-3 border-b border-[rgba(var(--info-rgb),0.35)] bg-[rgba(var(--info-rgb),0.08)] px-4 py-3 sm:px-6 lg:px-10"
+    >
+      <p className="flex-1 text-sm">{t('You are signed in.')}</p>
+      <a
+        href={url}
+        className="inline-flex items-center gap-1.5 rounded bg-[var(--brand-primary)] px-4 py-2 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
+      >
+        {t('Continue to {product}', { product: productName(brand.brokerName) })}
+        <ExternalLink className="h-4 w-4" aria-hidden />
+      </a>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={t('Close')}
+        className="rounded p-1.5 text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
   );
 }
 

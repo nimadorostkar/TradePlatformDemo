@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { App } from '@/app/App';
 import { env, EnvValidationError } from '@/app/config/env';
 import { captureReferral } from '@/integrations/gateway/auth/referral';
+import { captureArrival } from '@/features/auth/arrival';
+import { placementFor } from '@/app/surfaces';
 import '@/styles/global.css';
 
 /**
@@ -34,6 +36,14 @@ function bootstrap(): void {
     captureReferral();
   } catch {
     // Never block the app over a referral.
+  }
+
+  // The client area's ?returnUrl= (where XFIV Trade wants the visitor back)
+  // and ?signup=1: kept for the sign-in screen, taken out of the address.
+  try {
+    if (placementFor(window.location.pathname).surface === 'client-area') captureArrival();
+  } catch {
+    // Without them the visitor simply stays in the client area.
   }
 
   createRoot(container).render(

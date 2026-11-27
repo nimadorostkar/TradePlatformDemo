@@ -185,7 +185,21 @@ type CRMClient struct {
 	accountsCache map[[sha256.Size]byte]accountsCacheEntry
 	// Tokens with a background refresh in flight (single-flight per token).
 	accountsRefreshing map[[sha256.Size]byte]bool
+
+	// Session liveness answers (CheckSession), keyed like the accounts cache.
+	sessionsMu    sync.Mutex
+	sessionsCache map[[sha256.Size]byte]sessionCacheEntry
 }
+
+type sessionCacheEntry struct {
+	at    time.Time
+	alive bool
+}
+
+// crmSessionCheckTTL bounds how long a sign-out or a revoked device elsewhere
+// can go unnoticed by GET /session: at most this long after the CRM ends a
+// session, the gateway stops restoring it.
+const crmSessionCheckTTL = 30 * time.Second
 
 type accountsCacheEntry struct {
 	at       time.Time
@@ -245,6 +259,17 @@ type crmLoginResponse struct {
 // second factor, which this password-only sign-in cannot take.
 var ErrMFARequired = errors.New("crm login: second factor required")
 
+// Caller is the browser a CRM sign-in is made for. Without it the CRM records
+// every gateway sign-in as the gateway itself — its address and Go's user
+// agent — so the client's devices list cannot tell one browser from another
+// and the CRM's per-address sign-in limits never see the real client.
+type Caller struct {
+	// IP is the browser's address, sent as X-Forwarded-For. Empty sends none.
+	IP string
+	// UserAgent is the browser's User-Agent. Empty leaves Go's own.
+	UserAgent string
+}
+
 // crmAccount mirrors CRMRoot { login, typeId }.
 type crmAccount struct {
 	Login  string `json:"login"`
@@ -261,9 +286,11 @@ type crmAccount struct {
 // password prompt they explicitly asked not to see. Sent explicitly in both
 // directions — false is a real answer here, not an absence, because it is what
 // keeps an un-remembered sign-in genuinely short-lived.
-func (c *CRMClient) Login(ctx context.Context, email, password string, remember bool) (string, error) {
+//
+// caller names the browser the sign-in is for (see Caller).
+func (c *CRMClient) Login(ctx context.Context, email, password string, remember bool, caller Caller) (string, error) {
 	body, _ := json.Marshal(crmLoginRequest{Email: email, Password: password, RememberMe: &remember})
-	respBody, err := c.post(ctx, PathCRMLogin, body, "")
+	respBody, err := c.do(ctx, http.MethodPost, PathCRMLogin, body, "", caller)
 	if err != nil {
 		return "", err
 	}
@@ -406,14 +433,81 @@ func (c *CRMClient) storeAccounts(key [sha256.Size]byte, accounts []Account) {
 	c.accountsCache[key] = accountsCacheEntry{at: time.Now(), accounts: stored}
 }
 
+// CheckSession asks the CRM whether a token's session is still alive
+// (GET /client-api/me): nil when it is, a *CRMStatusError whose Rejected() is
+// true when the CRM refuses it (signed out, revoked, expired), any other
+// error when the answer proves nothing (network, 5xx). Definite answers are
+// cached for crmSessionCheckTTL per token; inconclusive ones never are.
+func (c *CRMClient) CheckSession(ctx context.Context, crmToken string) error {
+	key := sha256.Sum256([]byte(crmToken))
+	c.sessionsMu.Lock()
+	entry, ok := c.sessionsCache[key]
+	c.sessionsMu.Unlock()
+	if ok && time.Since(entry.at) < crmSessionCheckTTL {
+		if entry.alive {
+			return nil
+		}
+		return &CRMStatusError{Path: PathCRMMe, Status: http.StatusUnauthorized}
+	}
+
+	_, err := c.do(ctx, http.MethodGet, PathCRMMe, nil, crmToken, Caller{})
+	var status *CRMStatusError
+	switch {
+	case err == nil:
+		c.storeSession(key, true)
+	case errors.As(err, &status) && status.Rejected():
+		c.storeSession(key, false)
+	}
+	return err
+}
+
+// ForgetSession drops a token's cached liveness answer (after a sign-out, so
+// the next check asks the CRM again).
+func (c *CRMClient) ForgetSession(crmToken string) {
+	key := sha256.Sum256([]byte(crmToken))
+	c.sessionsMu.Lock()
+	delete(c.sessionsCache, key)
+	c.sessionsMu.Unlock()
+}
+
+func (c *CRMClient) storeSession(key [sha256.Size]byte, alive bool) {
+	c.sessionsMu.Lock()
+	defer c.sessionsMu.Unlock()
+	if c.sessionsCache == nil {
+		c.sessionsCache = make(map[[sha256.Size]byte]sessionCacheEntry)
+	}
+	for k, e := range c.sessionsCache {
+		if time.Since(e.at) >= crmSessionCheckTTL {
+			delete(c.sessionsCache, k)
+		}
+	}
+	c.sessionsCache[key] = sessionCacheEntry{at: time.Now(), alive: alive}
+}
+
 func (c *CRMClient) post(ctx context.Context, path string, body []byte, bearer string) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+path, bytes.NewReader(body))
+	return c.do(ctx, http.MethodPost, path, body, bearer, Caller{})
+}
+
+func (c *CRMClient) do(ctx context.Context, method, path string, body []byte, bearer string, caller Caller) ([]byte, error) {
+	var reader io.Reader
+	if body != nil {
+		reader = bytes.NewReader(body)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, reader)
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	if bearer != "" {
 		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	if caller.IP != "" {
+		req.Header.Set("X-Forwarded-For", caller.IP)
+	}
+	if caller.UserAgent != "" {
+		req.Header.Set("User-Agent", caller.UserAgent)
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
@@ -456,4 +550,7 @@ func (e *CRMStatusError) Rejected() bool {
 const (
 	PathCRMLogin    = "/client-api/login?version=1.0.0"
 	PathCRMAccounts = "/client-api/accounts?version=1.0.0"
+	// PathCRMMe is the signed-in person's profile: the cheapest call that
+	// proves a session token is still alive.
+	PathCRMMe = "/client-api/me"
 )

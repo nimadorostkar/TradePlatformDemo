@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -165,7 +167,7 @@ func TestLogin_ForwardsRememberMeToCRM(t *testing.T) {
 			_, _ = w.Write([]byte(`{"accessToken":"crm-token"}`))
 		}))
 
-		token, err := NewCRMClient(crm.URL).Login(context.Background(), "a@b.c", "pw", remember)
+		token, err := NewCRMClient(crm.URL).Login(context.Background(), "a@b.c", "pw", remember, Caller{})
 		crm.Close()
 		if err != nil {
 			t.Fatalf("remember=%v: %v", remember, err)
@@ -182,5 +184,87 @@ func TestLogin_ForwardsRememberMeToCRM(t *testing.T) {
 		if *got.RememberMe != remember {
 			t.Errorf("remember=%v: CRM received rememberMe=%v", remember, *got.RememberMe)
 		}
+	}
+}
+
+// GET /session asks the CRM whether the session behind a cookie still lives.
+// Definite answers are cached for a short while per token; an answer that
+// proves nothing (5xx, network) never is.
+func TestCheckSession_CachesDefiniteAnswersOnly(t *testing.T) {
+	var hits atomic.Int64
+	status := map[string]int{"alive": http.StatusOK, "ended": http.StatusUnauthorized, "flaky": http.StatusBadGateway}
+	crm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.Method != http.MethodGet || r.URL.Path != "/client-api/me" {
+			t.Errorf("liveness asked %s %s", r.Method, r.URL.Path)
+		}
+		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		w.WriteHeader(status[token])
+	}))
+	defer crm.Close()
+	c := NewCRMClient(crm.URL)
+	ctx := context.Background()
+
+	for i := 0; i < 2; i++ {
+		if err := c.CheckSession(ctx, "alive"); err != nil {
+			t.Fatalf("alive: %v", err)
+		}
+	}
+	for i := 0; i < 2; i++ {
+		var status *CRMStatusError
+		if err := c.CheckSession(ctx, "ended"); !errors.As(err, &status) || !status.Rejected() {
+			t.Fatalf("ended: %v, want a rejection", err)
+		}
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("CRM asked %d times, want once per token", hits.Load())
+	}
+	for i := 0; i < 2; i++ {
+		var status *CRMStatusError
+		if err := c.CheckSession(ctx, "flaky"); !errors.As(err, &status) || status.Rejected() {
+			t.Fatalf("flaky: %v, want a non-rejecting status error", err)
+		}
+	}
+	if hits.Load() != 4 {
+		t.Fatalf("an inconclusive answer was cached (%d CRM calls)", hits.Load())
+	}
+
+	// A sign-out forgets the answer: the next check asks again.
+	status["alive"] = http.StatusUnauthorized
+	c.ForgetSession("alive")
+	if err := c.CheckSession(ctx, "alive"); err == nil {
+		t.Fatal("a forgotten answer was served from the cache")
+	}
+
+	if err := NewCRMClient("http://127.0.0.1:1").CheckSession(ctx, "alive"); err == nil {
+		t.Fatal("an unreachable CRM must be an error")
+	} else if errors.As(err, new(*CRMStatusError)) {
+		t.Fatalf("an unreachable CRM is not a CRM answer: %v", err)
+	}
+}
+
+// The browser behind a gateway sign-in reaches the CRM as X-Forwarded-For and
+// User-Agent; with none, the request carries neither the header nor a blank.
+func TestLogin_ForwardsTheCaller(t *testing.T) {
+	var headers http.Header
+	crm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		headers = r.Header.Clone()
+		_, _ = w.Write([]byte(`{"accessToken":"crm-token"}`))
+	}))
+	defer crm.Close()
+	c := NewCRMClient(crm.URL)
+
+	if _, err := c.Login(context.Background(), "a@b.c", "pw", false, Caller{IP: "203.0.113.9", UserAgent: "Firefox/133.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if headers.Get("X-Forwarded-For") != "203.0.113.9" || headers.Get("User-Agent") != "Firefox/133.0" {
+		t.Errorf("caller not forwarded: XFF=%q UA=%q", headers.Get("X-Forwarded-For"), headers.Get("User-Agent"))
+	}
+
+	if _, err := c.Login(context.Background(), "a@b.c", "pw", false, Caller{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := headers["X-Forwarded-For"]; ok {
+		t.Error("no caller must send no X-Forwarded-For")
 	}
 }

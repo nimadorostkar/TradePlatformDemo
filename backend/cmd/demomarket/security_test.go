@@ -560,3 +560,41 @@ func TestSecurityKeyRequiredWithDatabase(t *testing.T) {
 		t.Fatalf("64 hex characters = %v", err)
 	}
 }
+
+// A session records the client's own address, never the platform's: a
+// gateway signing in for a browser without naming it, the edge, a loopback
+// caller. Those would show in the devices list as the person's location.
+func TestSessionKeepsOnlyAClientsAddress(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *secEnv) {
+		want := map[string]string{}
+		for i, ip := range []string{"203.0.113.9", "172.18.0.5", "10.0.0.3", "127.0.0.1", "169.254.1.1", "::1"} {
+			code, body := e.do("POST", "/client-api/login", call{ip: ip, device: "device-" + strconv.Itoa(10000000+i)},
+				map[string]any{"email": seedEmail, "password": seedPassword, "rememberMe": true})
+			token, _ := body["accessToken"].(string)
+			if code != http.StatusOK || token == "" {
+				t.Fatalf("login from %s = %d %v", ip, code, body)
+			}
+			if ip == "203.0.113.9" {
+				want[sessionPublicID(token)] = ip
+			} else {
+				want[sessionPublicID(token)] = ""
+			}
+		}
+		lister := e.login(seedEmail, seedPassword, "device-lister00")
+		seen := 0
+		for _, s := range e.list("GET", "/client-api/security/sessions", call{token: lister}) {
+			id, _ := s["id"].(string)
+			expected, ok := want[id]
+			if !ok {
+				continue
+			}
+			seen++
+			if got, _ := s["ip"].(string); got != expected {
+				t.Errorf("session %s: ip %q, want %q", id, got, expected)
+			}
+		}
+		if seen != len(want) {
+			t.Fatalf("listed %d of %d sessions", seen, len(want))
+		}
+	})
+}

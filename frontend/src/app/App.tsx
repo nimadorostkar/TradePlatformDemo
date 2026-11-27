@@ -16,7 +16,15 @@ import { useServices } from '@/app/providers/services';
 import { TradingTerminalPage } from '@/app/TradingTerminalPage';
 import { placementFor } from '@/app/surfaces';
 import { applyClientAreaTheme } from '@/client-area/theme';
+import { clientAreaRoot, isSignOutPath } from '@/client-area/router';
 import { SignInScreen } from '@/features/auth/SignInScreen';
+import { forgetReturnUrl, forgetSignupRequest } from '@/features/auth/arrival';
+import {
+  forgetSignedOut,
+  markSignedOut,
+  signOutEverywhere,
+  wasSignedOut,
+} from '@/features/auth/sign-out';
 import { Button, ErrorState } from '@/components/ui/primitives';
 import { BrandedLoader } from '@/components/ui/BrandedLoader';
 import { TradingError } from '@/domain/common/errors';
@@ -60,6 +68,10 @@ const ClientAreaApp = lazy(() =>
   import('@/client-area/ClientAreaApp').then((m) => ({ default: m.ClientAreaApp })),
 );
 
+// In the client area's language, so it comes with the client area's
+// dictionaries rather than adding them to the terminal's first load.
+const SignedOutNotice = lazy(() => import('@/client-area/components/SignedOutNotice'));
+
 export function App() {
   // The server answers every path with this application (SPA fallback), so an
   // address that names no real view rendered the full terminal with a 200 —
@@ -85,7 +97,15 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <ServicesProvider>
           <BrandProvider>
-            <AuthenticatedApp>
+            <AuthenticatedApp
+              signedOutNotice={
+                clientArea ? (
+                  <Suspense fallback={null}>
+                    <SignedOutNotice />
+                  </Suspense>
+                ) : undefined
+              }
+            >
               {clientArea ? (
                 <Suspense fallback={<BrandedLoader label="Opening your personal area…" />}>
                   <ClientAreaApp />
@@ -121,8 +141,17 @@ function NotFoundScreen() {
  * terminal's account gates below do not apply — the client area has its own
  * answer to "no accounts yet": Open account.
  */
-export function AuthenticatedApp({ children }: { children?: ReactNode } = {}) {
+export function AuthenticatedApp({
+  children,
+  signedOutNotice,
+}: {
+  children?: ReactNode;
+  /** Shown on the sign-in screen after a sign-out in this tab (the client area's). */
+  signedOutNotice?: ReactNode;
+} = {}) {
   const services = useServices();
+  // The client area's /sign-out address (see features/auth/sign-out.ts).
+  const [signingOut] = useState(() => isSignOutPath(window.location.pathname));
   const status = useSessionStore((s) => s.status);
   const activeLogin = useSessionStore((s) => s.activeLogin);
   const accountsStatus = useSessionStore((s) => s.accountsStatus);
@@ -147,6 +176,13 @@ export function AuthenticatedApp({ children }: { children?: ReactNode } = {}) {
     useCapabilities.getState().reset();
     queryClient.clear();
   }, [status, services]);
+
+  // A sign-in answers ?signup=1 and retires "You have signed out.".
+  useEffect(() => {
+    if (status !== 'signed-in') return;
+    forgetSignupRequest();
+    forgetSignedOut();
+  }, [status]);
 
   // Restore the saved workspace before the shell renders, so panels do not
   // flash the default layout and then jump.
@@ -175,13 +211,33 @@ export function AuthenticatedApp({ children }: { children?: ReactNode } = {}) {
       useSystemMessages.getState().pushError('auth', TradingError.from(error));
     }
 
+    let cancelled = false;
+
+    // /sign-out: end the session everywhere (restoring it from the gateway's
+    // cookie first if this page holds none), forget this tab's state, then
+    // the sign-in screen at the client area's root with "You have signed
+    // out.". Signed in or not, the outcome is the same.
+    if (signingOut) {
+      void signOutEverywhere(services.auth).then(() => {
+        if (cancelled) return;
+        forgetReturnUrl();
+        forgetSignupRequest();
+        markSignedOut();
+        window.history.replaceState(null, '', clientAreaRoot());
+        // reset() clears every account-scoped key and leaves 'signed-out'.
+        useSessionStore.getState().reset();
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const existing = services.tokens.get();
     if (existing) {
       session.setStatus('signed-in');
       return;
     }
 
-    let cancelled = false;
     void (async () => {
       try {
         const restored = await services.auth.restore();
@@ -215,7 +271,7 @@ export function AuthenticatedApp({ children }: { children?: ReactNode } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [services]);
+  }, [services, signingOut]);
 
   // MED-02: an un-remembered session signs itself out after an hour without
   // any input. The last-activity stamp is SHARED across tabs via localStorage,
@@ -469,11 +525,11 @@ export function AuthenticatedApp({ children }: { children?: ReactNode } = {}) {
   }, [status, services, accountsAttempt]);
 
   if (status === 'initialising' || !hydrated) {
-    return <BrandedLoader label="Starting terminal…" />;
+    return <BrandedLoader label={signingOut ? 'Signing out…' : 'Starting terminal…'} />;
   }
 
   if (status === 'signed-out' || status === 'signing-in') {
-    return <SignInScreen />;
+    return <SignInScreen notice={wasSignedOut() ? signedOutNotice : undefined} />;
   }
 
   if (status === 'expired') {

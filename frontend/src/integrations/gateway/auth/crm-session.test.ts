@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TokenStore } from './token-store';
-import { CrmAuthSession } from './crm-session';
+import { CrmAuthSession, END_SESSION_TIMEOUT_MS } from './crm-session';
 
 function jwt(accounts?: string, expiresAt = Date.now() + 60 * 60_000): string {
   const payload = btoa(
@@ -446,6 +446,48 @@ describe('CrmAuthSession two-step sign-in', () => {
     const logout = fetchImpl.mock.calls.find(([u]) => String(u).endsWith('/client-api/logout'));
     expect((logout![1] as RequestInit).headers).toEqual({ Authorization: 'Bearer crm-token' });
     expect(store.get()).toBeNull();
+  });
+
+  it('endSession waits for both logouts and never rejects', async () => {
+    const store = new TokenStore({ legacyStorage: false });
+    store.set({ gatewayToken: jwt('1010'), crmToken: 'crm-token', expiresAt: null });
+    let answerGateway: (response: Response) => void = () => {};
+    const fetchImpl = vi.fn((url: string) =>
+      url.endsWith('/client-api/logout')
+        ? Promise.reject(new TypeError('offline'))
+        : new Promise<Response>((resolve) => {
+            answerGateway = resolve;
+          }),
+    );
+    let done = false;
+    const ending = sessionWith(fetchImpl, store)
+      .endSession()
+      .then(() => {
+        done = true;
+      });
+    // The page's tokens are gone before anything is awaited.
+    expect(store.get()).toBeNull();
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      'https://trade.example/crm/client-api/logout',
+      'https://trade.example/gateway/api/Authentication/logout',
+    ]);
+    await Promise.resolve();
+    expect(done).toBe(false);
+    answerGateway(new Response(null, { status: 200 }));
+    await ending;
+    expect(done).toBe(true);
+  });
+
+  it('endSession gives up on a logout that never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn(() => new Promise<Response>(() => {}));
+      const ending = sessionWith(fetchImpl).endSession();
+      await vi.advanceTimersByTimeAsync(END_SESSION_TIMEOUT_MS);
+      await expect(ending).resolves.toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

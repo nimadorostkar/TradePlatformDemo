@@ -53,9 +53,20 @@ func (s *LoginService) WithGroupLookup(lookup GroupLookup) *LoginService {
 }
 
 // GetLoginDetails performs a CRM login and returns the CRM access token
-// (the /api/Authentication/crmlogin flow).
-func (s *LoginService) GetLoginDetails(ctx context.Context, email, password string, remember bool) (string, error) {
-	return s.crm.Login(ctx, email, password, remember)
+// (the /api/Authentication/crmlogin flow). caller is the browser it is for.
+func (s *LoginService) GetLoginDetails(ctx context.Context, email, password string, remember bool, caller auth.Caller) (string, error) {
+	return s.crm.Login(ctx, email, password, remember, caller)
+}
+
+// CheckCRMSession reports whether a CRM token's session is still alive; see
+// auth.CRMClient.CheckSession for what each answer means.
+func (s *LoginService) CheckCRMSession(ctx context.Context, crmToken string) error {
+	return s.crm.CheckSession(ctx, crmToken)
+}
+
+// ForgetCRMSession drops the cached liveness answer for a token.
+func (s *LoginService) ForgetCRMSession(crmToken string) {
+	s.crm.ForgetSession(crmToken)
 }
 
 // GenerateTokenWithCRMAccounts resolves the CRM accounts for a CRM token and

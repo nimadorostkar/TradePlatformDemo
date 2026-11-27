@@ -5,20 +5,24 @@
 # routes by host name (deploy/edge/templates/hosts.conf.template).
 #
 #   xfiv.com           → empty page
-#   trade.xfiv.com     → trading terminal
-#   client.xfiv.com    → client area (personal area)
+#   client.xfiv.com    → the XFIV client area, with this stack's gateway and CRM
+#
+# trade.xfiv.com is not in this file: it is XFIV Trade, served by the X5-Trade
+# stack and configured in that repo (deploy/vps/caddy/x5trade.caddy). Both
+# files load into the same Caddy, and a name may appear in only one of them.
 #
 # 172.18.0.1 is the host as seen from Caddy's Docker network. Caddy passes
 # the original Host header through and sets X-Forwarded-Proto: https, which
 # the edge forwards to the gateway so its session cookies come out Secure
-# with Domain=xfiv.com (one sign-in across both subdomains).
+# with Domain=xfiv.com — the cookie XFIV Trade's gateway reads to sign the
+# same person in on trade.xfiv.com.
 
 xfiv.com {
     header -Server
     respond "" 200
 }
 
-trade.xfiv.com, client.xfiv.com {
+client.xfiv.com {
     encode gzip zstd
     header {
         Strict-Transport-Security "max-age=31536000; includeSubDomains"

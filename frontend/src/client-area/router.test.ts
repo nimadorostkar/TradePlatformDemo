@@ -3,7 +3,10 @@ import { __setEnvForTests } from '@/app/config/env';
 import { TEST_ENV } from '@/test/setup';
 import {
   ROUTES,
+  clientAreaRoot,
   isClientAreaPath,
+  isSignOutPath,
+  pageOfPath,
   portalLink,
   resolveLocation,
   resolveRoute,
@@ -58,6 +61,18 @@ describe('client-area routing', () => {
     });
   });
 
+  it('knows the sign-out address, which is not a page', () => {
+    expect(ROUTES.signOut).toBe('/pa/sign-out');
+    expect(isSignOutPath('/pa/sign-out')).toBe(true);
+    expect(isSignOutPath('/pa/sign-out/')).toBe(true);
+    expect(isSignOutPath('/pa/dashboard')).toBe(false);
+    expect(isSignOutPath('/sign-out')).toBe(false);
+    // No assistant link turns into a sign-out.
+    expect(pageOfPath('/sign-out')).toBeNull();
+    expect(pageOfPath('/wallet')).toBe('wallet');
+    expect(clientAreaRoot()).toBe('/pa');
+  });
+
   it('opens the terminal on a chosen account', () => {
     expect(terminalUrl('1010')).toBe('/?account=1010');
     expect(terminalUrl(null)).toBe('/');
@@ -72,5 +87,8 @@ describe('on its own subdomain', () => {
     expect(resolveRoute('/')).toBe('/dashboard');
     // The terminal's "create account" link still lands on My accounts.
     expect(resolveLocation('/trading/accounts')).toEqual({ route: '/accounts' });
+    // XFIV Trade's sign-out lands on <portal>/sign-out, then on the root.
+    expect(isSignOutPath('/sign-out')).toBe(true);
+    expect(clientAreaRoot()).toBe('/');
   });
 });

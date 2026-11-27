@@ -35,8 +35,11 @@ REMOTE_DIR="${REMOTE_DIR:-/opt/tradeplatform}"
 TERMINAL_HOST="${TERMINAL_HOST:-}"
 CLIENT_AREA_HOST="${CLIENT_AREA_HOST:-}"
 # false when TERMINAL_HOST is answered by another application at the front
-# proxy (trade.xfiv.com is X5 Trade's): this stack still serves the name, but
-# probing it through the public address would test the other application.
+# proxy (trade.xfiv.com is X5 Trade's — deploy/vps/caddy/x5trade.caddy in the
+# X5-Trade repo — and deploy/caddy/xfiv.Caddyfile here leaves it out). The
+# name still decides the terminal origin and the shared cookie domain, and
+# the edge keeps a server block for it, but probing it through the public
+# address would test the other application.
 SMOKE_TERMINAL="${SMOKE_TERMINAL:-true}"
 
 # The subdomains' origins share PUBLIC_ORIGIN's scheme and port; the session
@@ -179,6 +182,10 @@ upsert .env WEBAUTHN_RP_ID '$WEBAUTHN_RP_ID'
 upsert .env WEBAUTHN_ORIGINS '$WEBAUTHN_ORIGINS'
 upsert .env PORTAL_URL '$PORTAL_URL'
 upsert gateway.env SESSION_COOKIE_DOMAIN '$COOKIE_DOMAIN'
+# Requests reach the gateway through the host's Caddy (another Docker network)
+# and the edge: both are on 172.16.0.0/12, so the per-client rate limit and the
+# sign-in throttle key on the visitor's address, never on a proxy's.
+upsert gateway.env RATE_LIMIT_TRUSTED_PROXIES '172.16.0.0/12'
 # The gateway's WebSocket origin allowlist must name every origin the
 # terminal is served on; entries added by hand (an upcoming domain) are kept.
 merged="\$(grep '^CORS_ALLOWED_ORIGINS=' gateway.env | cut -d= -f2-)"
@@ -227,6 +234,18 @@ code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: applicat
 # through a TLS proxy (Caddy answers 426).
 crm=$(curl -s -X POST -H 'Content-Type: application/json' "$PUBLIC_ORIGIN/gateway/api/Authentication/crmlogin" \
   -d '{"email":"trader@example.com","password":"correct-password"}' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+# That sign-in is a real session on the shared demo account: end it when the
+# script ends, however it ends, or every deploy leaves one more behind on the
+# account's devices list.
+smoke_sign_out() {
+  [ -n "${crm:-}" ] || return 0
+  local code
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X POST -H "Authorization: Bearer $crm" \
+    "$PUBLIC_ORIGIN/crm/client-api/logout" || true)
+  crm=""
+  if [ "$code" = 204 ]; then echo "smoke-test session signed out"; else echo "signing the smoke-test session out answered ${code:-nothing}" >&2; fi
+}
+trap smoke_sign_out EXIT
 jwt=$(curl -s -X POST -H 'Content-Type: application/json' "$PUBLIC_ORIGIN/gateway/api/Authentication/login" \
   -d "{\"Username\":\"trader@example.com\",\"CRMToken\":\"$crm\",\"Remember\":false}" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
 ws_probe() { # $1 origin, $2 host to resolve (empty: as-is)
@@ -256,4 +275,5 @@ for pair in "terminal|$TERMINAL_HOST|$TERMINAL_ORIGIN" "client area|$CLIENT_AREA
   code=$(ws_probe "$origin" "$host")
   [ "$code" = 101 ] && echo "${label} websocket OK" || { echo "${label} websocket at ${origin} answered ${code} (origin not allowed?)" >&2; exit 1; }
 done
+smoke_sign_out
 echo "✔ deployed ${VERSION} → ${PUBLIC_ORIGIN}${TERMINAL_HOST:+  ·  ${TERMINAL_ORIGIN}}${CLIENT_AREA_HOST:+  ·  ${CLIENT_AREA_ORIGIN}}"

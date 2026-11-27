@@ -432,13 +432,14 @@ func requestUserAgent(r *http.Request) string {
 }
 
 // deviceLabel turns a user agent into what a person recognises: "Chrome on
-// macOS". Sign-ins the gateway makes for a terminal say so.
+// macOS". A gateway signing in for XFIV Trade passes the browser's user agent
+// on; one that does not (Go's own) is named after the product.
 func deviceLabel(ua string) string {
 	if ua == "" {
 		return "Unknown device"
 	}
 	if strings.HasPrefix(ua, "Go-http-client") {
-		return "Trading terminal"
+		return "XFIV Trade"
 	}
 	browser := "Browser"
 	switch {

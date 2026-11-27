@@ -253,12 +253,18 @@ IP with no setup and exercise the whole path.
 **TLS.** A certificate-terminating proxy in front of the edge does it: the
 production host runs Caddy (from the `financebot` compose project, owning
 80/443), configured with [`deploy/caddy/xfiv.Caddyfile`](deploy/caddy/xfiv.Caddyfile)
-— `xfiv.com` empty, `trade.xfiv.com` and `client.xfiv.com` proxied to the edge
-on 8080 with automatic Let's Encrypt certificates. The edge forwards Caddy's
+— `xfiv.com` empty, `client.xfiv.com` proxied to the edge on 8080 with
+automatic Let's Encrypt certificates. `trade.xfiv.com` is **not** this
+stack's: it is XFIV Trade, served by the X5-Trade stack, whose own Caddy file
+(`deploy/vps/caddy/x5trade.caddy` in that repo) loads into the same Caddy.
+Here the name only sets the terminal origin and the shared cookie domain;
+set the repository variable `SMOKE_TERMINAL=false` so the deploy does not
+probe X5's application as if it were this one. The edge forwards Caddy's
 `X-Forwarded-Proto: https` to the gateway, so with `PUBLIC_ORIGIN=https://…`
-the terminal runs in production mode and the session cookies are `Secure`
-with `Domain=xfiv.com`. The bare `http://<ip>:8080` stays reachable for
-operators but the terminal refuses plaintext in production mode there.
+the client area runs in production mode and the session cookies are `Secure`
+with `Domain=xfiv.com`, which is how XFIV Trade's gateway signs the same
+person in. The bare `http://<ip>:8080` stays reachable for operators but the
+apps refuse plaintext in production mode there.
 
 ### CI/CD
 

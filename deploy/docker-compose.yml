@@ -144,6 +144,6 @@ networks:
     driver: bridge
     ipam:
       config:
-        # Pinned so gateway.env can trust X-Forwarded-For from `edge` only
-        # (RATE_LIMIT_TRUSTED_PROXIES).
+        # Pinned inside 172.16.0.0/12, the range gateway.env trusts for
+        # X-Forwarded-For (RATE_LIMIT_TRUSTED_PROXIES): `edge` and the host's Caddy.
         - subnet: 172.30.0.0/24

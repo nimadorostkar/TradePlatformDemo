@@ -3,8 +3,10 @@ package handlers
 import (
 	"encoding/base64"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -53,6 +55,8 @@ const (
 	// (MED-02). Its absence makes every session cookie browser-session-only,
 	// and the /session re-mint consults it so the choice survives renewal.
 	persistCookieName = "tradeplatform_persist"
+	// Every session cookie's name starts with this; logout clears them all.
+	sessionCookiePrefix = "tradeplatform_"
 )
 
 // sessionResponse mirrors the login response family: bare JSON, not enveloped.
@@ -110,22 +114,39 @@ func (a *API) setSessionCookies(w http.ResponseWriter, r *http.Request, token, c
 	}
 }
 
-// clearSessionCookies removes the session cookies (logout, invalid session).
+// clearSessionCookies removes the session cookies (logout, invalid session):
+// the four this gateway sets and any other tradeplatform_* cookie the browser
+// sent. A cookie is only replaced by one with the same Domain and Path, so
+// each is cleared both on the shared cookie domain (Domain=xfiv.com, the one
+// XFIV Trade signs in with) and host-only — a session from before the shared
+// domain was configured, or set on this host alone, goes too.
 // The Secure attribute must match the one they were set with, or the browser
 // treats the clearing cookie as a different cookie and keeps the original.
 func (a *API) clearSessionCookies(w http.ResponseWriter, r *http.Request) {
 	secure := requestIsTLS(r)
-	for _, name := range []string{sessionCookieName, crmCookieName, userCookieName, persistCookieName} {
-		http.SetCookie(w, &http.Cookie{
-			Name:     name,
-			Value:    "",
-			Path:     "/",
-			Domain:   a.cookieDomainFor(r),
-			MaxAge:   -1,
-			HttpOnly: true,
-			Secure:   secure,
-			SameSite: http.SameSiteLaxMode,
-		})
+	names := []string{sessionCookieName, crmCookieName, userCookieName, persistCookieName}
+	for _, c := range r.Cookies() {
+		if strings.HasPrefix(c.Name, sessionCookiePrefix) && !slices.Contains(names, c.Name) {
+			names = append(names, c.Name)
+		}
+	}
+	domains := []string{""}
+	if shared := a.cookieDomainFor(r); shared != "" {
+		domains = append(domains, shared)
+	}
+	for _, domain := range domains {
+		for _, name := range names {
+			http.SetCookie(w, &http.Cookie{
+				Name:     name,
+				Value:    "",
+				Path:     "/",
+				Domain:   domain,
+				MaxAge:   -1,
+				HttpOnly: true,
+				Secure:   secure,
+				SameSite: http.SameSiteLaxMode,
+			})
+		}
 	}
 }
 
@@ -182,6 +203,13 @@ func requestIsTLS(r *http.Request) bool {
 // claims. Only when that exchange also fails is the session dead; the cookies
 // are then cleared so a browser holding garbage does not re-present it
 // forever.
+//
+// Either way the CRM session behind the cookie must still be alive: a
+// sign-out in the client area or in XFIV Trade, or a device revoked under
+// Security, ends the CRM session, and the cookie must not bring it back. The
+// CRM is asked on each call (cached up to 30 s per token): a token it refuses
+// clears the cookies and answers 204, like a browser with no session. Only a
+// failure to reach the CRM at all lets the restore go ahead without the check.
 func (a *API) Session(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie(sessionCookieName)
 	token := ""
@@ -208,6 +236,27 @@ func (a *API) Session(w http.ResponseWriter, r *http.Request) {
 
 	_, persistErr := r.Cookie(persistCookieName)
 	remembered := persistErr == nil
+
+	if crmToken != "" && a.d.Login != nil {
+		if err := a.d.Login.CheckCRMSession(r.Context(), crmToken); err != nil {
+			var status *auth.CRMStatusError
+			switch {
+			case errors.As(err, &status) && status.Rejected():
+				a.endedSession(w, r)
+				return
+			case errors.As(err, &status):
+				// The CRM answered, but not about the token (5xx): nothing is
+				// proven either way. Keep the cookies; the next restore asks
+				// again.
+				response.WriteStatus(w, http.StatusUnauthorized,
+					response.Failure("Session could not be restored — try again."))
+				return
+			default:
+				slog.Warn("session restore: the CRM could not be reached to check the session; restoring without the check",
+					slog.Any("error", err))
+			}
+		}
+	}
 
 	if token != "" {
 		if _, err := a.d.JWT.Validate(token); err == nil {
@@ -239,16 +288,33 @@ func (a *API) Session(w http.ResponseWriter, r *http.Request) {
 				response.Failure("Session could not be restored — try again."))
 			return
 		}
+		a.endedSession(w, r)
+		return
 	}
 
 	a.clearSessionCookies(w, r)
 	response.WriteStatus(w, http.StatusUnauthorized, response.Failure("Session expired."))
 }
 
+// endedSession answers /session for a cookie whose CRM session is over: the
+// cookies go, and the answer is the same 204 as a browser that never signed
+// in — there is no session here, and nothing went wrong.
+func (a *API) endedSession(w http.ResponseWriter, r *http.Request) {
+	a.clearSessionCookies(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // Logout → POST /api/Authentication/logout. Clears the session cookies. The
 // in-memory token the client holds simply expires with the tab; this makes
 // sure the next visitor on this browser does not inherit the session.
 func (a *API) Logout(w http.ResponseWriter, r *http.Request) {
+	// The CRM session is ended by the client (POST /client-api/logout); drop
+	// the cached "alive" answer so no restore leans on it afterwards.
+	if crm, err := r.Cookie(crmCookieName); err == nil && a.d.Login != nil {
+		if crmToken := cookieDecode(crm.Value); crmToken != "" {
+			a.d.Login.ForgetCRMSession(crmToken)
+		}
+	}
 	a.clearSessionCookies(w, r)
 	response.WriteStatus(w, http.StatusOK, map[string]bool{"loggedOut": true})
 }

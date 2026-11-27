@@ -86,9 +86,9 @@ test('every sidebar link opens its page with its heading', async ({ page }) => {
     });
   }
 
-  await test.step('Trading terminal leaves the client area', async () => {
+  await test.step('XFIV Trade leaves the client area', async () => {
     const nav = await sidebar(page);
-    const terminal = nav.getByRole('link', { name: 'Trading terminal', exact: true });
+    const terminal = nav.getByRole('link', { name: 'XFIV Trade', exact: true });
     const href = await terminal.getAttribute('href');
     expect(href).toBeTruthy();
     expect(new URL(href as string, page.url()).pathname.startsWith(`${ROOT}/`)).toBe(false);

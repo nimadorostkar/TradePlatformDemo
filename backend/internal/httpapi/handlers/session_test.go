@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -259,8 +260,9 @@ func TestSession_ExpiredJWTIsRemintedFromCRMCookie(t *testing.T) {
 	}
 }
 
-// A dead JWT with a DEFINITIVELY rejected CRM token is the end of the session.
-func TestSession_ExpiredJWTWithDeadCRMIs401(t *testing.T) {
+// A dead JWT with a DEFINITIVELY rejected CRM token is the end of the session:
+// the cookies go and the answer is "no session" (204), not an error.
+func TestSession_ExpiredJWTWithDeadCRMIs204(t *testing.T) {
 	crm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 	}))
@@ -273,8 +275,8 @@ func TestSession_ExpiredJWTWithDeadCRMIs401(t *testing.T) {
 	w := httptest.NewRecorder()
 	a.Session(w, r)
 
-	if w.Code != http.StatusUnauthorized {
-		t.Fatalf("status = %d, want 401", w.Code)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", w.Code)
 	}
 	if c := cookieByName(w.Result(), "tradeplatform_session"); c == nil || c.MaxAge != -1 {
 		t.Error("a dead session must clear its cookies")
@@ -345,5 +347,173 @@ func TestLogout_ClearsEverySessionCookie(t *testing.T) {
 		if c == nil || c.MaxAge != -1 {
 			t.Errorf("cookie %s not cleared on logout", name)
 		}
+	}
+}
+
+// crmWithSession answers the accounts list for any token and GET
+// /client-api/me with whatever alive() says, counting the /me calls.
+func crmWithSession(t *testing.T, alive func() int) (*httptest.Server, *atomic.Int64) {
+	t.Helper()
+	var checks atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/client-api/me" {
+			checks.Add(1)
+			if r.Header.Get("Authorization") != "Bearer crm-token-value" {
+				t.Errorf("liveness check sent %q", r.Header.Get("Authorization"))
+			}
+			w.WriteHeader(alive())
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"login":"1001","typeId":11}]`))
+	}))
+	t.Cleanup(srv.Close)
+	return srv, &checks
+}
+
+// sessionCookies signs in through /login and returns the cookies it set.
+func sessionCookies(t *testing.T, a *API) []*http.Cookie {
+	t.Helper()
+	w := postLogin(a, `{"Username":"alice@example.com","CRMToken":"crm-token-value"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("login status = %d", w.Code)
+	}
+	return w.Result().Cookies()
+}
+
+func restore(a *API, cookies []*http.Cookie) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodGet, "/api/Authentication/session", nil)
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	w := httptest.NewRecorder()
+	a.Session(w, r)
+	return w
+}
+
+// A sign-out in the client area or in XFIV Trade ends the CRM session; the
+// still-valid JWT in the cookie must not bring it back. The cookies go and
+// the answer is the plain "no session".
+func TestSession_EndedCRMSessionIsNotRestored(t *testing.T) {
+	status := http.StatusOK
+	crm, _ := crmWithSession(t, func() int { return status })
+	a := sessionAPI(t, crm.URL)
+	cookies := sessionCookies(t, a)
+
+	status = http.StatusUnauthorized
+	w := restore(a, cookies)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204 (%s)", w.Code, w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), "token") {
+		t.Errorf("an ended session handed out a token: %s", w.Body.String())
+	}
+	for _, name := range []string{"tradeplatform_session", "tradeplatform_crm", "tradeplatform_user"} {
+		if c := cookieByName(w.Result(), name); c == nil || c.MaxAge != -1 {
+			t.Errorf("cookie %s not cleared for an ended session", name)
+		}
+	}
+}
+
+// The check costs a CRM round trip, so it is cached per token — but for at
+// most 30 s, and a sign-out through this gateway forgets it at once.
+func TestSession_LivenessIsCachedPerTokenUntilLogout(t *testing.T) {
+	status := http.StatusOK
+	crm, checks := crmWithSession(t, func() int { return status })
+	a := sessionAPI(t, crm.URL)
+	cookies := sessionCookies(t, a)
+
+	for i := 0; i < 3; i++ {
+		if w := restore(a, cookies); w.Code != http.StatusOK {
+			t.Fatalf("restore %d: status = %d", i, w.Code)
+		}
+	}
+	if checks.Load() != 1 {
+		t.Fatalf("liveness asked the CRM %d times within the cache window, want 1", checks.Load())
+	}
+
+	r := httptest.NewRequest(http.MethodPost, "/api/Authentication/logout", nil)
+	for _, c := range cookies {
+		r.AddCookie(c)
+	}
+	a.Logout(httptest.NewRecorder(), r)
+
+	status = http.StatusUnauthorized
+	if w := restore(a, cookies); w.Code != http.StatusNoContent {
+		t.Fatalf("after logout the cached answer was reused: status = %d", w.Code)
+	}
+	if checks.Load() != 2 {
+		t.Fatalf("liveness checks = %d, want 2", checks.Load())
+	}
+}
+
+// Only a failure to REACH the CRM lets the restore skip the check: the
+// trader keeps working through a CRM outage.
+func TestSession_UnreachableCRMFailsOpenForAValidJWT(t *testing.T) {
+	crm, _ := crmWithSession(t, func() int { return http.StatusOK })
+	a := sessionAPI(t, crm.URL)
+	cookies := sessionCookies(t, a)
+
+	down := sessionAPI(t, "http://127.0.0.1:1") // connection refused
+	down.d.JWT = a.d.JWT
+	w := restore(down, cookies)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"token":`) {
+		t.Fatalf("status = %d, want 200 with the session (%s)", w.Code, w.Body.String())
+	}
+}
+
+// A CRM that answers with an error of its own (5xx) proves nothing about the
+// token: no restore now, but the cookies stay for the next attempt.
+func TestSession_CRMErrorOnTheCheckKeepsTheCookies(t *testing.T) {
+	status := http.StatusOK
+	crm, _ := crmWithSession(t, func() int { return status })
+	a := sessionAPI(t, crm.URL)
+	cookies := sessionCookies(t, a)
+
+	status = http.StatusBadGateway
+	w := restore(a, cookies)
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status = %d, want 401 (retryable)", w.Code)
+	}
+	for _, c := range w.Result().Cookies() {
+		if c.MaxAge == -1 {
+			t.Errorf("cookie %s cleared on a CRM error", c.Name)
+		}
+	}
+}
+
+// Logout clears every tradeplatform_* cookie on the shared domain (the one
+// XFIV Trade signs in with) and host-only: a cookie is only replaced by one
+// with the same Domain.
+func TestLogout_ClearsSharedDomainAndHostOnlyCookies(t *testing.T) {
+	a := sessionAPI(t, "http://crm.invalid")
+	a.d.SessionCookieDomain = "xfiv.com"
+
+	r := httptest.NewRequest(http.MethodPost, "/api/Authentication/logout", nil)
+	r.Host = "client.xfiv.com"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	r.AddCookie(&http.Cookie{Name: "tradeplatform_session", Value: "jwt"})
+	r.AddCookie(&http.Cookie{Name: "tradeplatform_other", Value: "x"})
+	r.AddCookie(&http.Cookie{Name: "unrelated", Value: "keep"})
+	w := httptest.NewRecorder()
+	a.Logout(w, r)
+
+	cleared := map[string]bool{}
+	for _, c := range w.Result().Cookies() {
+		if c.MaxAge != -1 || c.Path != "/" || !c.Secure {
+			t.Errorf("clearing cookie %s does not match the one set: %+v", c.Name, c)
+		}
+		cleared[c.Name+"@"+c.Domain] = true
+	}
+	for _, name := range []string{"tradeplatform_session", "tradeplatform_crm", "tradeplatform_user", "tradeplatform_persist", "tradeplatform_other"} {
+		if !cleared[name+"@xfiv.com"] {
+			t.Errorf("%s not cleared on Domain=xfiv.com", name)
+		}
+		if !cleared[name+"@"] {
+			t.Errorf("%s not cleared host-only", name)
+		}
+	}
+	if cleared["unrelated@"] || cleared["unrelated@xfiv.com"] {
+		t.Error("logout cleared a cookie that is not the session's")
 	}
 }

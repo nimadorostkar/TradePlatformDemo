@@ -33,9 +33,15 @@ const PATHS = {
   documents: '/documents',
   notifications: '/notifications',
   education: '/education',
+  // Not a page: loading it ends the session everywhere (app/App.tsx) and
+  // lands on the sign-in screen. XFIV Trade's sign-out sends people here.
+  signOut: '/sign-out',
 } as const;
 
 export type RouteName = keyof typeof PATHS;
+
+/** Addresses that are not pages: no menu entry, no assistant link. */
+const NOT_PAGES: ReadonlySet<RouteName> = new Set<RouteName>(['signOut']);
 
 /**
  * Earlier addresses, kept working: other products link to them (the
@@ -106,7 +112,21 @@ export function resolveLocation(pathname: string): { route: Route; search?: stri
 /** The page a bare client-area path names ("/wallet", as the assistant writes it), or null. */
 export function pageOfPath(path: string): RouteName | null {
   const trimmed = path.replace(/\/+$/, '');
-  return (Object.keys(PATHS) as RouteName[]).find((name) => PATHS[name] === trimmed) ?? null;
+  return (
+    (Object.keys(PATHS) as RouteName[]).find(
+      (name) => PATHS[name] === trimmed && !NOT_PAGES.has(name),
+    ) ?? null
+  );
+}
+
+/** Whether an address is the sign-out one (/sign-out, /pa/sign-out on a shared host). */
+export function isSignOutPath(pathname: string): boolean {
+  return (pathname.replace(/\/+$/, '') || '/') === ROUTES.signOut;
+}
+
+/** The client area's own root: '/' on its own origin, '/pa' on a shared host. */
+export function clientAreaRoot(): string {
+  return clientAreaBase() || '/';
 }
 
 /** The page a route belongs to, for highlighting the sidebar. */

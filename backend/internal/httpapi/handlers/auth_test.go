@@ -151,3 +151,53 @@ func TestCRMLogin_SecondFactorAccountIsSentToTheClientArea(t *testing.T) {
 		t.Fatalf("the CRM's challenge token leaked: %s", w.Body.String())
 	}
 }
+
+// The CRM records each session's address and browser for the client's
+// devices list and keys its sign-in limits by address. A sign-in the gateway
+// makes for a browser must therefore name that browser, not the gateway.
+func TestCRMLogin_ForwardsTheBrowsersAddressAndUserAgent(t *testing.T) {
+	const ua = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36"
+	cases := []struct {
+		name, peer, xff, wantIP string
+	}{
+		// Through the edge: Caddy wrote the browser's address, the edge
+		// appended its own hop.
+		{"from the edge", "172.30.0.5:41000", "203.0.113.9, 172.18.0.1", "203.0.113.9"},
+		{"from a local proxy", "127.0.0.1:52000", "198.51.100.7", "198.51.100.7"},
+		// Inside the platform with no forwarded address: the socket's.
+		{"from the edge without a header", "172.30.0.5:41000", "", "172.30.0.5"},
+		{"unparseable header", "172.30.0.5:41000", "not-an-ip", "172.30.0.5"},
+		// From outside the platform the header is whatever the sender wrote.
+		{"straight from the internet", "198.51.100.20:5000", "203.0.113.9", "198.51.100.20"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var gotIP, gotUA string
+			crm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				gotIP, gotUA = r.Header.Get("X-Forwarded-For"), r.Header.Get("User-Agent")
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"accessToken":"crm-token"}`))
+			}))
+			defer crm.Close()
+
+			r := httptest.NewRequest(http.MethodPost, "/api/Authentication/crmlogin",
+				strings.NewReader(`{"email":"a@b.c","password":"pw"}`))
+			r.RemoteAddr = tc.peer
+			if tc.xff != "" {
+				r.Header.Set("X-Forwarded-For", tc.xff)
+			}
+			r.Header.Set("User-Agent", ua)
+			w := httptest.NewRecorder()
+			loginAPI(t, crm.URL).CRMLogin(w, r)
+			if w.Code != http.StatusOK {
+				t.Fatalf("status = %d (%s)", w.Code, w.Body.String())
+			}
+			if gotIP != tc.wantIP {
+				t.Errorf("CRM got X-Forwarded-For %q, want %q", gotIP, tc.wantIP)
+			}
+			if gotUA != ua {
+				t.Errorf("CRM got User-Agent %q, want the browser's", gotUA)
+			}
+		})
+	}
+}

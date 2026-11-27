@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"reflect"
 	"strconv"
@@ -78,7 +79,7 @@ const mfaSignInMessage = "This account uses two-step verification. Sign in at th
 func (a *API) CRMLogin(w http.ResponseWriter, r *http.Request) {
 	var in crmLoginBody
 	_ = json.Unmarshal(bodyBytes(r), &in)
-	token, err := a.d.Login.GetLoginDetails(r.Context(), in.Email, in.Password, in.Remember)
+	token, err := a.d.Login.GetLoginDetails(r.Context(), in.Email, in.Password, in.Remember, browserCaller(r))
 	if errors.Is(err, auth.ErrMFARequired) {
 		response.WriteStatus(w, http.StatusUnauthorized, response.Failure(mfaSignInMessage))
 		return
@@ -88,6 +89,40 @@ func (a *API) CRMLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	response.WriteStatus(w, http.StatusOK, tokenResponse{Token: token})
+}
+
+// maxForwardedUserAgent caps the User-Agent passed on to the CRM.
+const maxForwardedUserAgent = 512
+
+// browserCaller is the browser behind a request, for the CRM to record on
+// the session it creates: its address and its user agent.
+//
+// The address is the first X-Forwarded-For entry — the front proxy (Caddy)
+// replaces that header with the address it saw and the edge appends its own,
+// which is also how the CRM reads its own callers — but only when the request
+// came from inside the platform (a loopback or private peer: the edge). A
+// request that reached the gateway from anywhere else is named by its socket
+// address, since its X-Forwarded-For is whatever the sender chose to write.
+func browserCaller(r *http.Request) auth.Caller {
+	peer := r.RemoteAddr
+	if host, _, err := net.SplitHostPort(peer); err == nil {
+		peer = host
+	}
+	ip := ""
+	if parsed := net.ParseIP(peer); parsed != nil {
+		ip = parsed.String()
+		if parsed.IsLoopback() || parsed.IsPrivate() {
+			first, _, _ := strings.Cut(r.Header.Get("X-Forwarded-For"), ",")
+			if forwarded := net.ParseIP(strings.TrimSpace(first)); forwarded != nil {
+				ip = forwarded.String()
+			}
+		}
+	}
+	ua := strings.TrimSpace(r.UserAgent())
+	if len(ua) > maxForwardedUserAgent {
+		ua = ua[:maxForwardedUserAgent]
+	}
+	return auth.Caller{IP: ip, UserAgent: ua}
 }
 
 // Accounts → POST /api/Authentication/accounts.

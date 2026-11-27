@@ -34,8 +34,8 @@ const faContent: Readonly<Record<string, string>> = {
   'Margin is the money set aside to keep your positions open. Margin level is your equity divided by that margin. If it falls to the stop-out level, positions are closed automatically, starting with the one losing most, to stop the losses growing.':
     'مارجین مبلغی است که برای باز نگه داشتن پوزیشن‌های شما کنار گذاشته می‌شود. سطح مارجین، اکوئیتی شما تقسیم بر همین مارجین است. اگر این سطح به سطح استاپ‌اوت برسد، پوزیشن‌ها به‌طور خودکار بسته می‌شوند، از پوزیشنی که بیشترین زیان را دارد، تا زیان‌ها بیشتر نشود.',
   'Where do I trade?': 'کجا معامله کنم؟',
-  'Open the trading terminal from Trading or from any account card. The terminal runs in your browser; your accounts, balances and history are shared with this portal.':
-    'ترمینال معاملاتی را از بخش «معاملات» یا از کارت هر حساب باز کنید. ترمینال در مرورگر شما اجرا می‌شود؛ حساب‌ها، موجودی‌ها و تاریخچه شما با این پنل مشترک است.',
+  'Open XFIV Trade from Trading or from any account card. It runs in your browser; your accounts, balances and history are shared with this portal.':
+    'XFIV Trade را از بخش «معاملات» یا از کارت هر حساب باز کنید. در مرورگر شما اجرا می‌شود؛ حساب‌ها، موجودی‌ها و تاریخچه شما با این پنل مشترک است.',
   'How do I protect my account?': 'چگونه از حسابم محافظت کنم؟',
   'Turn on two-step verification with an authenticator app or a passkey under Security, use a password you do not use anywhere else, and sign out devices you no longer use. We will never ask for your password or codes.':
     'در بخش «امنیت»، تأیید دومرحله‌ای را با برنامه احراز هویت یا کلید عبور فعال کنید، رمز عبوری به کار ببرید که در هیچ جای دیگری استفاده نمی‌کنید، و از دستگاه‌هایی که دیگر استفاده نمی‌کنید خارج شوید. ما هرگز رمز عبور یا کدهای شما را درخواست نمی‌کنیم.',

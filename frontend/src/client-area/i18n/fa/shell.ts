@@ -6,7 +6,6 @@ const faShell: Readonly<Record<string, string>> = {
   Trading: 'معاملات',
   'My accounts': 'حساب‌های من',
   'Copy trading': 'کپی‌ترید',
-  'Trading terminal': 'ترمینال معاملاتی',
   Funds: 'وجوه',
   Wallet: 'کیف پول',
   Deposit: 'واریز',
@@ -41,6 +40,10 @@ const faShell: Readonly<Record<string, string>> = {
   'Account menu': 'منوی حساب',
   Trader: 'معامله‌گر',
   'Sign out': 'خروج',
+  'You have signed out.': 'از حساب خود خارج شدید.',
+  // Coming back from XFIV Trade (features/auth/arrival.ts)
+  'You are signed in.': 'وارد حساب خود شده‌اید.',
+  'Continue to {product}': 'ادامه در {product}',
   'Loading…': 'در حال بارگذاری…',
 
   // Verification banner

@@ -48,6 +48,9 @@ import { clearReferral, pendingReferral } from './referral';
  * channel, unreadable to page scripts, and never a parallel auth scheme.
  */
 
+/** How long endSession() waits for the two logouts before it gives up. */
+export const END_SESSION_TIMEOUT_MS = 8_000;
+
 export interface CrmSessionOptions {
   gatewayBaseUrl: string;
   crmBaseUrl: string;
@@ -574,25 +577,48 @@ export class CrmAuthSession implements AuthSession {
   }
 
   signOut(): void {
+    // Fire-and-forget: local sign-out must not depend on the network.
+    void this.endSession();
+  }
+
+  /**
+   * signOut() for a caller that must know the server side is done (the
+   * client area's /sign-out address): resolves once both requests have
+   * answered, failed, or taken longer than END_SESSION_TIMEOUT_MS. Never
+   * rejects. The page's own tokens are gone before it first yields.
+   */
+  async endSession(): Promise<void> {
     const crmToken = this.tokenStore.get()?.crmToken;
     this.tokenStore.clear();
     this.accountsCache = null;
+    const requests: Promise<unknown>[] = [];
     // End the CRM session as well, so it leaves the devices list at once
-    // instead of lingering until it expires. Fire-and-forget, like the rest.
+    // instead of lingering until it expires.
     if (crmToken) {
-      void this.fetchImpl(`${this.crmBaseUrl}/client-api/logout`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${crmToken}` },
-        credentials: 'omit',
-      }).catch(() => {});
+      requests.push(
+        this.fetchImpl(`${this.crmBaseUrl}/client-api/logout`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${crmToken}` },
+          credentials: 'omit',
+        }),
+      );
     }
     // Clear the server-held cookies too, or the next reload on this browser
     // would silently restore the session that was just signed out of.
-    // Fire-and-forget: local sign-out must not depend on the network.
-    void this.fetchImpl(`${this.gatewayBaseUrl}/api/Authentication/logout`, {
-      method: 'POST',
-      credentials: 'same-origin',
-    }).catch(() => {});
+    requests.push(
+      this.fetchImpl(`${this.gatewayBaseUrl}/api/Authentication/logout`, {
+        method: 'POST',
+        credentials: 'same-origin',
+      }),
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      Promise.allSettled(requests),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, END_SESSION_TIMEOUT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
   }
 
   // ── internals ──────────────────────────────────────────────────────────────

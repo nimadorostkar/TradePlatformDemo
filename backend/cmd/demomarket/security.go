@@ -267,8 +267,16 @@ func (s *securityService) touch(r *http.Request, token string) {
 	}
 }
 
+// meta describes the session a sign-in creates. Like touch(), it keeps only a
+// client's own address: the platform's (a gateway signing in without naming
+// its browser, the edge, a loopback health check) says nothing about where
+// the person is, and the devices list would show it as theirs.
 func (s *securityService) meta(r *http.Request, method string, remember bool) SessionMeta {
-	return SessionMeta{IP: clientIP(r), UserAgent: requestUserAgent(r), DeviceKey: deviceKey(r), AuthMethod: method, Remember: remember}
+	ip := clientIP(r)
+	if !publicIP(ip) {
+		ip = ""
+	}
+	return SessionMeta{IP: ip, UserAgent: requestUserAgent(r), DeviceKey: deviceKey(r), AuthMethod: method, Remember: remember}
 }
 
 // audit appends to the user's activity log. A failure is logged, never

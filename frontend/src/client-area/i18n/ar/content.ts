@@ -35,8 +35,8 @@ const arContent: Readonly<Record<string, string>> = {
   'Margin is the money set aside to keep your positions open. Margin level is your equity divided by that margin. If it falls to the stop-out level, positions are closed automatically, starting with the one losing most, to stop the losses growing.':
     'الهامش هو المال المخصّص لإبقاء مراكزك مفتوحة. ومستوى الهامش هو حقوق الملكية لديك مقسومةً على ذلك الهامش. وإذا انخفض إلى مستوى الإغلاق القسري، تُغلق المراكز تلقائيًا بدءًا بالمركز الأكثر خسارة، لمنع الخسائر من التزايد.',
   'Where do I trade?': 'أين أتداول؟',
-  'Open the trading terminal from Trading or from any account card. The terminal runs in your browser; your accounts, balances and history are shared with this portal.':
-    'افتح منصة التداول من قسم «التداول» أو من بطاقة أي حساب. تعمل المنصة في متصفحك، وتتشارك حساباتك وأرصدتك وسجلّك مع هذه البوابة.',
+  'Open XFIV Trade from Trading or from any account card. It runs in your browser; your accounts, balances and history are shared with this portal.':
+    'افتح XFIV Trade من قسم «التداول» أو من بطاقة أي حساب. يعمل في متصفحك، وتتشارك حساباتك وأرصدتك وسجلّك مع هذه البوابة.',
   'How do I protect my account?': 'كيف أحمي حسابي؟',
   'Turn on two-step verification with an authenticator app or a passkey under Security, use a password you do not use anywhere else, and sign out devices you no longer use. We will never ask for your password or codes.':
     'فعّل التحقق بخطوتين باستخدام تطبيق مصادقة أو مفتاح مرور من قسم «الأمان»، واستخدم كلمة مرور لا تستخدمها في أي مكان آخر، وسجّل الخروج من الأجهزة التي لم تعد تستخدمها. لن نطلب منك أبدًا كلمة المرور أو الرموز.',

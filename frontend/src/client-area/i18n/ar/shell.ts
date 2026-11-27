@@ -6,7 +6,6 @@ const arShell: Readonly<Record<string, string>> = {
   Trading: 'التداول',
   'My accounts': 'حساباتي',
   'Copy trading': 'نسخ الصفقات',
-  'Trading terminal': 'منصة التداول',
   Funds: 'الأموال',
   Wallet: 'المحفظة',
   Deposit: 'إيداع',
@@ -41,6 +40,10 @@ const arShell: Readonly<Record<string, string>> = {
   'Account menu': 'قائمة الحساب',
   Trader: 'متداول',
   'Sign out': 'تسجيل الخروج',
+  'You have signed out.': 'لقد سجّلت الخروج.',
+  // Coming back from XFIV Trade (features/auth/arrival.ts)
+  'You are signed in.': 'لقد سجّلت الدخول.',
+  'Continue to {product}': 'المتابعة إلى {product}',
   'Loading…': 'جارٍ التحميل…',
 
   // Verification banner
