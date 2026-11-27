@@ -41,6 +41,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
 )
 
 var requests atomic.Int64
@@ -494,6 +496,17 @@ func main() {
 	}
 	area.kyc = kyc
 	support := newSupport(area)
+	// AI_AGENT_BASE_URL is for local testing against a stand-in for the API.
+	var assistantOpts []option.RequestOption
+	if base := os.Getenv("AI_AGENT_BASE_URL"); base != "" {
+		assistantOpts = append(assistantOpts, option.WithBaseURL(base))
+	}
+	support.assistant.configure(os.Getenv("AI_AGENT_API_KEY"), os.Getenv("AI_AGENT_MODEL"), assistantOpts...)
+	if support.assistant.available() {
+		log.Printf("support assistant: on (%s)", support.assistant.model)
+	} else {
+		log.Printf("support assistant: off (AI_AGENT_API_KEY is not set)")
+	}
 	area.support = support
 	area.mount(mux)
 	go pay.run(context.Background())

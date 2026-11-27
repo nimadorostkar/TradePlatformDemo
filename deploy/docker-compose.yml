@@ -104,6 +104,9 @@ services:
       MT5_PLATFORM_AVAILABLE: ${MT5_PLATFORM_AVAILABLE:-false}
       MT5_SERVER_NAME: ${MT5_SERVER_NAME:-}
       SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      # Support assistant (Claude): off until AI_AGENT_API_KEY is set in deploy/.env.
+      AI_AGENT_API_KEY: ${AI_AGENT_API_KEY:-}
+      AI_AGENT_MODEL: ${AI_AGENT_MODEL:-}
     volumes:
       - brokerdata:/data
     depends_on:

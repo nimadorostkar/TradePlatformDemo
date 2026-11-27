@@ -103,6 +103,12 @@ export function resolveLocation(pathname: string): { route: Route; search?: stri
   return { route: ROUTES.dashboard };
 }
 
+/** The page a bare client-area path names ("/wallet", as the assistant writes it), or null. */
+export function pageOfPath(path: string): RouteName | null {
+  const trimmed = path.replace(/\/+$/, '');
+  return (Object.keys(PATHS) as RouteName[]).find((name) => PATHS[name] === trimmed) ?? null;
+}
+
 /** The page a route belongs to, for highlighting the sidebar. */
 export function routeName(route: Route): RouteName | null {
   for (const name of Object.keys(PATHS) as RouteName[]) {

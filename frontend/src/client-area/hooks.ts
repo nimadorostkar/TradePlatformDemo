@@ -35,6 +35,7 @@ export const paKeys = {
   notificationPrefs: ['pa', 'notification-prefs'] as const,
   support: ['pa', 'support'] as const,
   tickets: ['pa', 'support', 'tickets'] as const,
+  assistant: ['pa', 'support', 'assistant'] as const,
 };
 
 export function useClientAreaApi(): ClientAreaApi {
@@ -213,6 +214,16 @@ export function useSupportConfig() {
 export function useTickets() {
   const api = useClientAreaApi();
   return useQuery({ queryKey: paKeys.tickets, queryFn: ({ signal }) => api.tickets(signal) });
+}
+
+/** The chat with the support assistant: whether it is on, and the open conversation. */
+export function useAssistant(enabled: boolean) {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.assistant,
+    queryFn: ({ signal }) => api.assistant(signal),
+    enabled,
+  });
 }
 
 /** One request with its messages; polled while we may still reply. */

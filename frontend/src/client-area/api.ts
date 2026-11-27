@@ -374,6 +374,27 @@ export interface SupportConfig {
   assistant: boolean;
 }
 
+export interface AssistantMessage {
+  id: number;
+  role: 'user' | 'assistant';
+  body: string;
+  createdAt: string;
+}
+
+export interface AssistantConversation {
+  id: number;
+  status: 'open' | 'ended' | 'handed_off';
+  messages: AssistantMessage[];
+  /** Questions the client can still ask in this conversation. */
+  turnsLeft: number;
+}
+
+export interface AssistantState {
+  available: boolean;
+  conversation: AssistantConversation | null;
+  limits: { messageLength: number; turns: number; perHour: number };
+}
+
 export interface TicketInput {
   subject: string;
   category: string;
@@ -1030,6 +1051,31 @@ export class ClientAreaApi {
     return this.request<TicketDetail>(`/client-api/support/tickets/${id}/rating`, {
       method: 'POST',
       body: { rating, comment },
+    });
+  }
+
+  assistant(signal?: AbortSignal) {
+    return this.request<AssistantState>('/client-api/support/assistant', { signal });
+  }
+
+  askAssistant(message: string) {
+    return this.request<{ conversation: AssistantConversation }>(
+      '/client-api/support/assistant/messages',
+      { method: 'POST', body: { message } },
+    );
+  }
+
+  newAssistantConversation() {
+    return this.request<{ conversation: null }>('/client-api/support/assistant/new', {
+      method: 'POST',
+    });
+  }
+
+  /** Turns the conversation into a support request with its transcript. */
+  handOffAssistant(category: string, note: string) {
+    return this.request<SupportTicket>('/client-api/support/assistant/handoff', {
+      method: 'POST',
+      body: { category, note },
     });
   }
 

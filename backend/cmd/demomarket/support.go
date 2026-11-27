@@ -38,10 +38,14 @@ type supportService struct {
 	c     *clientArea
 	users UserStore
 	write func(w http.ResponseWriter, status int, v any)
+	// assistant answers the chat (ai_agent.go); off until configured.
+	assistant *assistantService
 }
 
 func newSupport(c *clientArea) *supportService {
-	return &supportService{c: c, users: c.users, write: c.write}
+	s := &supportService{c: c, users: c.users, write: c.write}
+	s.assistant = newAssistant(s)
+	return s
 }
 
 func ticketReference(id int64) string { return fmt.Sprintf(ticketReferenceFmt, id) }
@@ -245,9 +249,10 @@ func (s *supportService) mount(mux *http.ServeMux) {
 	mux.HandleFunc("GET /client-api/support", authed(func(w http.ResponseWriter, r *http.Request, u *User) {
 		s.write(w, http.StatusOK, map[string]any{
 			"categories": ticketCategories, "priorities": ticketPriorities, "topics": faqTopics, "faq": faq,
-			"assistant": false,
+			"assistant": s.assistant.available(),
 		})
 	}))
+	s.assistant.mount(mux, authed)
 	mux.HandleFunc("GET /client-api/support/tickets", authed(s.list))
 	mux.HandleFunc("POST /client-api/support/tickets", authed(s.open))
 	mux.HandleFunc("GET /client-api/support/tickets/{id}", authed(s.show))

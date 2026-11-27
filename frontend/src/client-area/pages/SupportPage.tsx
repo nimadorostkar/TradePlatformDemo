@@ -17,8 +17,9 @@ import { Card, ErrorNotice, Notice, PageHeader, Segmented, Select } from '../com
 import { errorMessage, errorReference } from '../components/format';
 import { DocumentList } from '../components/kyc-documents';
 import { documentProblem, formatFileSize, readDocumentType } from '../components/document-file';
+import { AssistantChat } from '../components/AssistantChat';
 
-const TABS = ['requests', 'new', 'help'] as const;
+const TABS = ['requests', 'chat', 'new', 'help'] as const;
 type Tab = (typeof TABS)[number];
 
 const STATUS: Record<TicketStatus, { label: string; tone: string }> = {
@@ -52,7 +53,7 @@ export default function SupportPage() {
     <>
       <PageHeader
         title="Support"
-        description="Find an answer in the help centre, or send us a request and follow it here."
+        description="Ask the assistant, find an answer in the help centre, or send us a request and follow it here."
       />
       <div className="mb-5">
         <Segmented
@@ -61,12 +62,14 @@ export default function SupportPage() {
           onChange={setTab}
           options={[
             { value: 'requests', label: 'My requests' },
+            { value: 'chat', label: 'Ask the assistant' },
             { value: 'new', label: 'New request' },
             { value: 'help', label: 'Help centre' },
           ]}
         />
       </div>
       {tab === 'requests' && <TicketList config={config.data} onNew={() => setTab('new')} />}
+      {tab === 'chat' && <AssistantChat config={config.data} onNewRequest={() => setTab('new')} />}
       {tab === 'new' && <NewTicket config={config.data} />}
       {tab === 'help' && <HelpCentre config={config.data} onAsk={() => setTab('new')} />}
     </>
