@@ -13,7 +13,10 @@ export type StepUpMethod = 'totp' | 'passkey' | 'password';
 
 export interface StepUpChallenge {
   action: string;
-  /** What is being confirmed, in words ("Withdraw funds"). */
+  /**
+   * What is being confirmed, in words ("Withdraw funds"): the server's English,
+   * or the fallback below. The dialog translates it where it is shown.
+   */
   actionLabel: string;
   methods: StepUpMethod[];
 }

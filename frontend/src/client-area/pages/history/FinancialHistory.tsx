@@ -42,8 +42,12 @@ const COLUMNS: Column<FinancialRow>[] = [
         <span className="inline-flex items-start gap-2">
           <Icon className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" aria-hidden />
           <span>
-            {r.title}
-            {r.detail && <span className="block text-xs text-text-muted">{r.detail}</span>}
+            <bdi>{r.title}</bdi>
+            {r.detail && (
+              <span dir="auto" className="block text-xs text-text-muted">
+                {r.detail}
+              </span>
+            )}
           </span>
         </span>
       );
@@ -64,6 +68,7 @@ const COLUMNS: Column<FinancialRow>[] = [
     align: 'end',
     cell: (r) => (
       <span
+        dir="ltr"
         className={cn(
           'font-medium tabular-nums',
           r.direction === 'out' && 'text-[var(--negative)]',

@@ -5,6 +5,7 @@ import { Button, ErrorState, Input, LoadingState } from '@/components/ui/primiti
 import { Card } from './ui';
 import { errorMessage, errorReference } from './format';
 import { downloadCsv } from './csv';
+import { t } from '../i18n';
 
 /**
  * The client area's table: filter, sort, pagination, CSV export, and the
@@ -114,8 +115,8 @@ export function DataTable<T>({
           {searchText && (
             <Input
               type="search"
-              aria-label="Filter"
-              placeholder="Filter…"
+              aria-label={t('Filter')}
+              placeholder={t('Filter…')}
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value);
@@ -133,16 +134,16 @@ export function DataTable<T>({
               onClick={() => downloadCsv(exportName, columns, sorted)}
             >
               <Download className="h-4 w-4" aria-hidden />
-              Export CSV
+              {t('Export CSV')}
             </Button>
           )}
         </div>
       )}
 
-      {isLoading && <LoadingState label={loadingLabel} />}
+      {isLoading && <LoadingState label={t(loadingLabel)} />}
       {!isLoading && error ? (
         <ErrorState
-          title={errorTitle}
+          title={t(errorTitle)}
           description={errorMessage(error)}
           reference={errorReference(error)}
           onRetry={onRetry}
@@ -150,14 +151,14 @@ export function DataTable<T>({
       ) : null}
       {!isLoading && !error && rows && sorted.length === 0 && (
         <Card className="p-8 text-center text-sm text-text-secondary">
-          {query ? 'Nothing matches the filter.' : emptyText}
+          {query ? t('Nothing matches the filter.') : t(emptyText)}
         </Card>
       )}
 
       {!error && sorted.length > 0 && (
         <Card className="overflow-x-auto">
           <table className="w-full text-sm">
-            {caption && <caption className="sr-only">{caption}</caption>}
+            {caption && <caption className="sr-only">{t(caption)}</caption>}
             <thead className="text-start text-xs text-text-secondary">
               <tr className="border-b border-[var(--border-default)]">
                 {shown.map((column) => {
@@ -186,7 +187,7 @@ export function DataTable<T>({
                             active && 'text-text-primary',
                           )}
                         >
-                          {column.header}
+                          {t(column.header)}
                           {active ? (
                             sort.direction === 'asc' ? (
                               <ArrowUp className="h-3 w-3" aria-hidden />
@@ -198,7 +199,7 @@ export function DataTable<T>({
                           )}
                         </button>
                       ) : (
-                        column.header
+                        t(column.header)
                       )}
                     </th>
                   );
@@ -232,16 +233,19 @@ export function DataTable<T>({
 
       {!error && pages > 1 && (
         <nav
-          aria-label="Pages"
+          aria-label={t('Pages')}
           className="mt-3 flex items-center justify-end gap-2 text-xs text-text-secondary"
         >
           <span className="tabular-nums">
-            {current * pageSize + 1}–{Math.min((current + 1) * pageSize, sorted.length)} of{' '}
-            {sorted.length}
+            {t('{from}–{to} of {total}', {
+              from: current * pageSize + 1,
+              to: Math.min((current + 1) * pageSize, sorted.length),
+              total: sorted.length,
+            })}
           </span>
           <Button
             size="sm"
-            aria-label="Previous page"
+            aria-label={t('Previous page')}
             disabled={current === 0}
             onClick={() => setPage(current - 1)}
           >
@@ -249,7 +253,7 @@ export function DataTable<T>({
           </Button>
           <Button
             size="sm"
-            aria-label="Next page"
+            aria-label={t('Next page')}
             disabled={current >= pages - 1}
             onClick={() => setPage(current + 1)}
           >

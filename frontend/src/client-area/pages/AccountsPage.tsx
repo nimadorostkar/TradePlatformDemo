@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { cn } from '@/components/ui/cn';
-import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/primitives';
+import { Button, Field, Input } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import type { AccountKind, ClientAccount } from '../api';
 import {
@@ -29,7 +29,9 @@ import {
   Card,
   Chip,
   ErrorNotice,
+  ErrorState,
   KindBadge,
+  LoadingState,
   Notice,
   PageHeader,
   Row,
@@ -37,6 +39,7 @@ import {
   Select,
 } from '../components/ui';
 import { errorMessage, errorReference } from '../components/format';
+import { t } from '../i18n';
 
 type SortKey = 'newest' | 'oldest' | 'balance';
 
@@ -78,7 +81,7 @@ export default function AccountsPage() {
         actions={
           <Button variant="secondary" size="md" onClick={() => setOpening(true)}>
             <Plus className="h-4 w-4" aria-hidden />
-            Open account
+            {t('Open account')}
           </Button>
         }
       />
@@ -88,21 +91,21 @@ export default function AccountsPage() {
           value={kind}
           onChange={setKind}
           options={[
-            { value: 'real', label: `Real${counts.real ? ` (${counts.real})` : ''}` },
-            { value: 'demo', label: `Demo${counts.demo ? ` (${counts.demo})` : ''}` },
+            { value: 'real', label: counts.real ? t('Real ({n})', { n: counts.real }) : 'Real' },
+            { value: 'demo', label: counts.demo ? t('Demo ({n})', { n: counts.demo }) : 'Demo' },
           ]}
         />
         <label className="flex items-center gap-2 text-sm text-text-secondary">
-          Sort
+          {t('Sort')}
           <Select
             value={sort}
             onChange={(event) => setSort(event.target.value as SortKey)}
             className="w-36"
-            aria-label="Sort accounts"
+            aria-label={t('Sort accounts')}
           >
-            <option value="newest">Newest</option>
-            <option value="oldest">Oldest</option>
-            <option value="balance">Balance</option>
+            <option value="newest">{t('Newest')}</option>
+            <option value="oldest">{t('Oldest')}</option>
+            <option value="balance">{t('Balance')}</option>
           </Select>
         </label>
       </div>
@@ -120,12 +123,12 @@ export default function AccountsPage() {
         <Card className="p-8 text-center">
           <p className="text-sm text-text-secondary">
             {kind === 'demo'
-              ? 'No demo accounts yet. A demo account opens with virtual money to practise on.'
-              : 'No real accounts yet.'}
+              ? t('No demo accounts yet. A demo account opens with virtual money to practise on.')
+              : t('No real accounts yet.')}
           </p>
           <Button variant="primary" size="md" className="mt-4" onClick={() => setOpening(true)}>
             <Plus className="h-4 w-4" aria-hidden />
-            Open {kind} account
+            {kind === 'demo' ? t('Open demo account') : t('Open real account')}
           </Button>
         </Card>
       )}
@@ -165,14 +168,14 @@ function AccountCard({
         <Chip>{account.type.platform}</Chip>
         <Chip>{account.type.title}</Chip>
         <KindBadge kind={account.kind} />
-        <span className="ml-1 text-sm font-semibold"># {account.login}</span>
+        <span className="ms-1 text-sm font-semibold"># {account.login}</span>
         <span className="text-sm text-text-secondary">{account.type.title}</span>
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          aria-label={expanded ? 'Collapse account details' : 'Expand account details'}
-          className="ml-auto rounded p-1 text-text-secondary hover:bg-[var(--surface-raised)]"
+          aria-label={expanded ? t('Collapse account details') : t('Expand account details')}
+          className="ms-auto rounded p-1 text-text-secondary hover:bg-[var(--surface-raised)]"
         >
           <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} />
         </button>
@@ -191,21 +194,21 @@ function AccountCard({
             className="inline-flex h-9 items-center gap-1.5 rounded bg-[var(--brand-primary)] px-3 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
           >
             <TrendingUp className="h-4 w-4" aria-hidden />
-            Trade
+            {t('Trade')}
           </a>
           <Button size="md" onClick={() => go(ROUTES.deposit)}>
             <ArrowDownToLine className="h-4 w-4" aria-hidden />
-            Deposit
+            {t('Deposit')}
           </Button>
           {account.kind === 'real' && (
             <Button size="md" onClick={() => go(ROUTES.withdrawal)}>
               <ArrowUpFromLine className="h-4 w-4" aria-hidden />
-              Withdraw
+              {t('Withdraw')}
             </Button>
           )}
           <Button size="md" onClick={() => go(ROUTES.transfer)}>
             <ArrowLeftRight className="h-4 w-4" aria-hidden />
-            Transfer
+            {t('Transfer')}
           </Button>
         </div>
       </div>
@@ -217,6 +220,7 @@ function AccountCard({
               label="Floating P/L"
               value={
                 <span
+                  dir="ltr"
                   className={cn(
                     floating > 0 && 'text-[var(--positive)]',
                     floating < 0 && 'text-[var(--negative)]',
@@ -233,8 +237,11 @@ function AccountCard({
             <Row label="Pending orders" value={account.pendingOrders} />
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-            <CopyField label="Server" value={account.type.server} />
-            <CopyField label={`${account.type.platform} login`} value={account.login} />
+            <CopyField label={t('Server')} value={account.type.server} />
+            <CopyField
+              label={t('{platform} login', { platform: account.type.platform })}
+              value={account.login}
+            />
             <span className="hidden h-4 w-px bg-[var(--border-default)] sm:block" aria-hidden />
             <button
               type="button"
@@ -242,7 +249,9 @@ function AccountCard({
               className="inline-flex items-center gap-1.5 text-text-secondary hover:text-text-primary"
             >
               <KeyRound className="h-4 w-4" aria-hidden />
-              {account.hasTradingPassword ? 'Change trading password' : 'Set trading password'}
+              {account.hasTradingPassword
+                ? t('Change trading password')
+                : t('Set trading password')}
             </button>
           </div>
         </>
@@ -259,7 +268,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
       <span className="font-medium">{value}</span>
       <button
         type="button"
-        aria-label={`Copy ${label}`}
+        aria-label={t('Copy {what}', { what: label })}
         onClick={() => {
           void navigator.clipboard?.writeText(value).then(() => {
             setCopied(true);
@@ -287,7 +296,7 @@ function OpenAccountDialog({
   const [typeId, setTypeId] = useState<number | null>(null);
   const [leverage, setLeverage] = useState<number>(100);
   const types = catalogue.data?.types ?? [];
-  const chosen = types.find((t) => t.id === (typeId ?? types[0]?.id));
+  const chosen = types.find((type) => type.id === (typeId ?? types[0]?.id));
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -299,7 +308,12 @@ function OpenAccountDialog({
   };
 
   return (
-    <Modal title="Open account" titleId="open-account-title" onClose={onClose} className="max-w-lg">
+    <Modal
+      title={t('Open account')}
+      titleId="open-account-title"
+      onClose={onClose}
+      className="max-w-lg"
+    >
       <form onSubmit={submit} className="space-y-4">
         <Segmented
           label="Account kind"
@@ -312,18 +326,22 @@ function OpenAccountDialog({
         />
         <p className="text-xs text-text-secondary">
           {kind === 'demo'
-            ? `Opens with ${formatMoney(catalogue.data?.demoStartBalance ?? 10000)} of virtual money to practise on.`
-            : 'Opens empty; fund it from Deposit. Real accounts on this platform are demo money too — nothing is ever at risk.'}
+            ? t('Opens with {amount} of virtual money to practise on.', {
+                amount: formatMoney(catalogue.data?.demoStartBalance ?? 10000),
+              })
+            : t(
+                'Opens empty; fund it from Deposit. Real accounts on this platform are demo money too — nothing is ever at risk.',
+              )}
         </p>
         <fieldset className="space-y-2">
-          <legend className="text-2xs font-medium text-text-secondary">Account type</legend>
+          <legend className="text-2xs font-medium text-text-secondary">{t('Account type')}</legend>
           {catalogue.isPending && <LoadingState label="Loading account types…" />}
-          {types.map((t) => (
+          {types.map((type) => (
             <label
-              key={t.id}
+              key={type.id}
               className={cn(
                 'flex cursor-pointer items-start gap-3 rounded border p-3',
-                chosen?.id === t.id
+                chosen?.id === type.id
                   ? 'border-[var(--brand-primary)] bg-[rgba(var(--brand-primary-rgb),0.06)]'
                   : 'border-[var(--border-default)] hover:bg-[var(--surface-raised)]',
               )}
@@ -332,22 +350,26 @@ function OpenAccountDialog({
                 type="radio"
                 name="account-type"
                 className="mt-1"
-                checked={chosen?.id === t.id}
-                onChange={() => setTypeId(t.id)}
+                checked={chosen?.id === type.id}
+                onChange={() => setTypeId(type.id)}
               />
               <span className="flex-1">
                 <span className="flex items-center gap-2 text-sm font-medium">
-                  {t.platform} {t.title}
-                  <Chip>max 1:{t.maxLeverage}</Chip>
-                  {t.minDeposit > 0 && <Chip>min deposit {formatMoney(t.minDeposit)}</Chip>}
+                  {type.platform} {type.title}
+                  <Chip>{t('max 1:{leverage}', { leverage: type.maxLeverage })}</Chip>
+                  {type.minDeposit > 0 && (
+                    <Chip>
+                      {t('min deposit {amount}', { amount: formatMoney(type.minDeposit) })}
+                    </Chip>
+                  )}
                 </span>
-                <span className="mt-0.5 block text-xs text-text-secondary">{t.description}</span>
+                <span className="mt-0.5 block text-xs text-text-secondary">{type.description}</span>
               </span>
             </label>
           ))}
         </fieldset>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Leverage" htmlFor="open-leverage">
+          <Field label={t('Leverage')} htmlFor="open-leverage">
             <Select
               id="open-leverage"
               value={leverage}
@@ -362,7 +384,7 @@ function OpenAccountDialog({
                 ))}
             </Select>
           </Field>
-          <Field label="Currency" htmlFor="open-currency">
+          <Field label={t('Currency')} htmlFor="open-currency">
             <Select id="open-currency" value="USD" disabled>
               <option value="USD">USD</option>
             </Select>
@@ -371,7 +393,7 @@ function OpenAccountDialog({
         {open.isError && <ErrorNotice error={open.error} />}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" size="md" onClick={onClose}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button
             type="submit"
@@ -380,7 +402,7 @@ function OpenAccountDialog({
             loading={open.isPending}
             disabled={!chosen}
           >
-            Open {kind} account
+            {kind === 'demo' ? t('Open demo account') : t('Open real account')}
           </Button>
         </div>
       </form>
@@ -411,7 +433,7 @@ function TradingPasswordDialog({
 
   return (
     <Modal
-      title={`Trading password · #${account.login}`}
+      title={t('Trading password · #{login}', { login: account.login })}
       titleId="trading-password-title"
       onClose={onClose}
       className="max-w-md"
@@ -419,13 +441,20 @@ function TradingPasswordDialog({
       {done ? (
         <div className="space-y-4">
           <Notice tone="success">
-            The trading password for #{account.login} has been{' '}
-            {account.hasTradingPassword ? 'changed' : 'set'}. Use it with server{' '}
-            {account.type.server} in {account.type.platform}.
+            {t(
+              account.hasTradingPassword
+                ? 'The trading password for #{login} has been changed. Use it with server {server} in {platform}.'
+                : 'The trading password for #{login} has been set. Use it with server {server} in {platform}.',
+              {
+                login: account.login,
+                server: account.type.server,
+                platform: account.type.platform,
+              },
+            )}
           </Notice>
           <div className="flex justify-end">
             <Button variant="primary" size="md" onClick={onClose}>
-              Done
+              {t('Done')}
             </Button>
           </div>
         </div>
@@ -438,11 +467,12 @@ function TradingPasswordDialog({
           className="space-y-4"
         >
           <p className="text-xs text-text-secondary">
-            8–64 characters with upper and lower case letters and a digit. The web terminal signs
-            you in with your profile; this password is for the {account.type.platform} desktop and
-            mobile apps.
+            {t(
+              '8–64 characters with upper and lower case letters and a digit. The web terminal signs you in with your profile; this password is for the {platform} desktop and mobile apps.',
+              { platform: account.type.platform },
+            )}
           </p>
-          <Field label="New trading password" htmlFor="tp-new">
+          <Field label={t('New trading password')} htmlFor="tp-new">
             <Input
               id="tp-new"
               type="password"
@@ -455,9 +485,9 @@ function TradingPasswordDialog({
             />
           </Field>
           <Field
-            label="Repeat password"
+            label={t('Repeat password')}
             htmlFor="tp-confirm"
-            error={mismatch ? 'The passwords do not match.' : null}
+            error={mismatch ? t('The passwords do not match.') : null}
           >
             <Input
               id="tp-confirm"
@@ -472,10 +502,10 @@ function TradingPasswordDialog({
           {change.isError && <ErrorNotice error={change.error} />}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" size="md" onClick={onClose}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" variant="primary" size="md" loading={change.isPending}>
-              Save password
+              {t('Save password')}
             </Button>
           </div>
         </form>

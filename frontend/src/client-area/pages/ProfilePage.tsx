@@ -1,14 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/primitives';
+import { Button, Field, Input } from '@/components/ui/primitives';
 import { COUNTRIES } from '@/features/auth/countries';
 import type { ClientUser } from '../api';
 import { formatDateTime, paKeys, useClientAreaApi, useMe } from '../hooks';
-import { Card, ErrorNotice, Notice, PageHeader, SectionTitle, Select } from '../components/ui';
+import {
+  Card,
+  ErrorNotice,
+  ErrorState,
+  LoadingState,
+  Notice,
+  PageHeader,
+  SectionTitle,
+  Select,
+} from '../components/ui';
 import { Masked } from '../components/status';
 import { ROUTES, useLinkClick } from '../router';
 import { errorMessage, errorReference } from '../components/format';
+import { intlLocale, t, useLocale } from '../i18n';
 
+/** Every language a profile can hold, by its own name (never translated). */
 const LANGUAGES = [
   ['en', 'English'],
   ['de', 'Deutsch'],
@@ -21,6 +32,9 @@ const LANGUAGES = [
   ['zh', '中文'],
   ['ja', '日本語'],
 ] as const;
+
+/** The languages the client area itself is shown in; the others keep it in English. */
+const INTERFACE_LANGUAGES: ReadonlySet<string> = new Set(['en', 'fa', 'ar']);
 
 export default function ProfilePage() {
   const me = useMe();
@@ -37,6 +51,9 @@ export default function ProfilePage() {
       />
     );
   }
+  const [beforeLink, afterLink = ''] = t(
+    'Your password, two-step verification and signed-in devices are under {link}.',
+  ).split('{link}');
   return (
     <>
       <PageHeader
@@ -51,19 +68,21 @@ export default function ProfilePage() {
           <SectionTitle>Account</SectionTitle>
           <dl className="space-y-3 text-sm">
             <div>
-              <dt className="text-xs text-text-secondary">Email</dt>
+              <dt className="text-xs text-text-secondary">{t('Email')}</dt>
               <dd className="font-medium">{me.data.email}</dd>
             </div>
             <div>
-              <dt className="text-xs text-text-secondary">Client since</dt>
+              <dt className="text-xs text-text-secondary">{t('Client since')}</dt>
               <dd className="font-medium">{formatDateTime(me.data.createdAt)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-text-secondary">Verification level</dt>
-              <dd className="font-medium">{me.data.verificationLevel} of 3</dd>
+              <dt className="text-xs text-text-secondary">{t('Verification level')}</dt>
+              <dd className="font-medium">
+                {t('{level} of {total}', { level: me.data.verificationLevel, total: 3 })}
+              </dd>
             </div>
             <div>
-              <dt className="text-xs text-text-secondary">Residential address</dt>
+              <dt className="text-xs text-text-secondary">{t('Residential address')}</dt>
               <dd className="font-medium">
                 {me.data.address ? (
                   <Masked value={me.data.address} visibleTail={6} label="address" />
@@ -71,24 +90,24 @@ export default function ProfilePage() {
                   <a
                     href={ROUTES.verification}
                     onClick={toVerification}
-                    className="text-[var(--brand-primary)] hover:underline"
+                    className="text-[var(--brand-text)] hover:underline"
                   >
-                    Add it in Verification
+                    {t('Add it in Verification')}
                   </a>
                 )}
               </dd>
             </div>
           </dl>
           <p className="mt-4 text-xs text-text-muted">
-            Your password, two-step verification and signed-in devices are under{' '}
+            {beforeLink}
             <a
               href={ROUTES.security}
               onClick={toSecurity}
-              className="text-[var(--brand-primary)] hover:underline"
+              className="text-[var(--brand-text)] underline"
             >
-              Security
+              {t('Security')}
             </a>
-            .
+            {afterLink}
           </p>
         </Card>
       </div>
@@ -138,6 +157,7 @@ function ProfileForm({ user }: { user: ClientUser }) {
     setForm((f) => ({ ...f, [key]: event.target.value }));
   };
   const zones = timeZones(form.timezone);
+  const countries = useCountries();
 
   return (
     <Card
@@ -150,7 +170,7 @@ function ProfileForm({ user }: { user: ClientUser }) {
     >
       <SectionTitle>Personal details</SectionTitle>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Full name" htmlFor="pf-name">
+        <Field label={t('Full name')} htmlFor="pf-name">
           <Input
             id="pf-name"
             value={form.name}
@@ -160,27 +180,32 @@ function ProfileForm({ user }: { user: ClientUser }) {
             required
           />
         </Field>
-        <Field label="Phone" htmlFor="pf-phone" hint="With country code, e.g. +44 20 7946 0958">
+        <Field
+          label={t('Phone')}
+          htmlFor="pf-phone"
+          hint={t('With country code, e.g. +44 20 7946 0958')}
+        >
           <Input
             id="pf-phone"
             type="tel"
+            dir="ltr"
             value={form.phone}
             onChange={set('phone')}
             className="h-9 text-sm"
             required
           />
         </Field>
-        <Field label="Country" htmlFor="pf-country">
+        <Field label={t('Country')} htmlFor="pf-country">
           <Select id="pf-country" value={form.country} onChange={set('country')} required>
             <option value="">—</option>
-            {COUNTRIES.map((c) => (
+            {countries.map((c) => (
               <option key={c.code} value={c.code}>
                 {c.name}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="City" htmlFor="pf-city">
+        <Field label={t('City')} htmlFor="pf-city">
           <Input
             id="pf-city"
             value={form.city}
@@ -190,16 +215,22 @@ function ProfileForm({ user }: { user: ClientUser }) {
             required
           />
         </Field>
-        <Field label="Language" htmlFor="pf-language">
+        <Field
+          label={t('Language')}
+          htmlFor="pf-language"
+          hint={t('Changes the language of the client area after you save.')}
+        >
           <Select id="pf-language" value={form.language} onChange={set('language')}>
-            {LANGUAGES.map(([code, label]) => (
+            {LANGUAGES.map(([code, nativeName]) => (
               <option key={code} value={code}>
-                {label}
+                {INTERFACE_LANGUAGES.has(code)
+                  ? nativeName
+                  : `${nativeName} — ${t('English interface')}`}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Time zone" htmlFor="pf-timezone">
+        <Field label={t('Time zone')} htmlFor="pf-timezone">
           <Select id="pf-timezone" value={form.timezone} onChange={set('timezone')}>
             {zones.map((z) => (
               <option key={z} value={z}>
@@ -212,19 +243,42 @@ function ProfileForm({ user }: { user: ClientUser }) {
       {save.isError && <ErrorNotice error={save.error} className="mt-4" />}
       {saved && (
         <Notice tone="success" className="mt-4">
-          Profile saved.
+          {t('Profile saved.')}
           {phoneChanged && heldUntil
-            ? ` Your phone number changed, so withdrawals are paused until ${formatDateTime(heldUntil)}.`
+            ? ` ${t('Your phone number changed, so withdrawals are paused until {date}.', {
+                date: formatDateTime(heldUntil),
+              })}`
             : ''}
         </Notice>
       )}
       <div className="mt-5">
         <Button type="submit" variant="primary" size="md" loading={save.isPending}>
-          Save changes
+          {t('Save changes')}
         </Button>
       </div>
     </Card>
   );
+}
+
+/**
+ * The countries by name in the client's language (the browser knows the
+ * names), sorted for that language; in English, the list as written.
+ */
+function useCountries(): ReadonlyArray<{ code: string; name: string }> {
+  const locale = useLocale();
+  return useMemo(() => {
+    if (locale === 'en') return COUNTRIES;
+    let names: Intl.DisplayNames | null = null;
+    try {
+      names = new Intl.DisplayNames(intlLocale(locale), { type: 'region' });
+    } catch {
+      names = null;
+    }
+    const collator = new Intl.Collator(intlLocale(locale));
+    return COUNTRIES.map((c) => ({ code: c.code, name: names?.of(c.code) ?? c.name })).sort(
+      (a, b) => collator.compare(a.name, b.name),
+    );
+  }, [locale]);
 }
 
 function timeZones(current: string): string[] {

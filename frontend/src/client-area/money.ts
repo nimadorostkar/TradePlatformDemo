@@ -1,6 +1,7 @@
 import { env } from '@/app/config/env';
 import type { ClientTransaction, MoneyEndpoint, MoneyOperation } from './api';
 import { formatMoney } from './hooks';
+import { isRtl, t } from './i18n';
 
 /**
  * Shared words and shapes for money: how an endpoint reads, a fresh
@@ -10,13 +11,21 @@ import { formatMoney } from './hooks';
  */
 
 export function endpointLabel(endpoint: MoneyEndpoint | string): string {
-  if (endpoint === 'wallet') return 'Wallet';
-  if (endpoint === 'external') return 'Outside XFIV';
-  if (endpoint === 'bonus') return 'Bonus balance';
-  if (endpoint === 'rebates') return 'Partner rebates';
-  if (endpoint === 'promotions') return 'Promotion';
-  if (endpoint.startsWith('login:')) return `Account #${endpoint.slice(6)}`;
+  if (endpoint === 'wallet') return t('Wallet');
+  if (endpoint === 'external') return t('Outside XFIV');
+  if (endpoint === 'bonus') return t('Bonus balance');
+  if (endpoint === 'rebates') return t('Partner rebates');
+  if (endpoint === 'promotions') return t('Promotion');
+  if (endpoint.startsWith('login:')) return t('Account #{login}', { login: endpoint.slice(6) });
   return endpoint;
+}
+
+/**
+ * A value that reads left to right (a signed amount such as +12.50 USD),
+ * kept in one piece inside right-to-left text. Unchanged in English.
+ */
+export function ltr(value: string): string {
+  return isRtl() ? `\u2066${value}\u2069` : value;
 }
 
 /** The form value for an endpoint: 'wallet' or a login. */
@@ -87,31 +96,45 @@ export function rowFromOperation(op: MoneyOperation): FinancialRow {
 }
 
 const LEGACY_TITLE: Record<ClientTransaction['kind'], string> = {
-  deposit: 'Deposit to account',
-  withdrawal: 'Withdrawal from account',
-  transfer_in: 'Transfer into account',
-  transfer_out: 'Transfer out of account',
+  deposit: 'Deposit to account #{login}',
+  withdrawal: 'Withdrawal from account #{login}',
+  transfer_in: 'Transfer into account #{login}',
+  transfer_out: 'Transfer out of account #{login}',
 };
 
-export function rowFromTransaction(t: ClientTransaction): FinancialRow {
-  const transfer = t.kind === 'transfer_in' || t.kind === 'transfer_out';
+/** A transfer between two accounts names the other one too. */
+const LEGACY_TRANSFER_TITLE: Record<'transfer_in' | 'transfer_out', string> = {
+  transfer_in: 'Transfer into account #{login} (from #{counterpart})',
+  transfer_out: 'Transfer out of account #{login} (to #{counterpart})',
+};
+
+function legacyTitle(tx: ClientTransaction): string {
+  const vars = { login: tx.login, counterpart: tx.counterpart };
+  if ((tx.kind === 'transfer_in' || tx.kind === 'transfer_out') && tx.counterpart !== '0') {
+    return t(LEGACY_TRANSFER_TITLE[tx.kind], vars);
+  }
+  return t(LEGACY_TITLE[tx.kind], vars);
+}
+
+export function rowFromTransaction(tx: ClientTransaction): FinancialRow {
+  const transfer = tx.kind === 'transfer_in' || tx.kind === 'transfer_out';
   return {
-    id: `tx-${t.id}`,
+    id: `tx-${tx.id}`,
     reference: '—',
-    date: t.createdAt,
-    kind: transfer ? 'transfer' : t.kind === 'deposit' ? 'deposit' : 'withdrawal',
-    title: `${LEGACY_TITLE[t.kind]} #${t.login}${transfer && t.counterpart !== '0' ? ` (${t.kind === 'transfer_out' ? 'to' : 'from'} #${t.counterpart})` : ''}`,
+    date: tx.createdAt,
+    kind: transfer ? 'transfer' : tx.kind === 'deposit' ? 'deposit' : 'withdrawal',
+    title: legacyTitle(tx),
     direction:
-      t.kind === 'deposit' || t.kind === 'transfer_in'
+      tx.kind === 'deposit' || tx.kind === 'transfer_in'
         ? 'in'
-        : t.kind === 'withdrawal' || t.kind === 'transfer_out'
+        : tx.kind === 'withdrawal' || tx.kind === 'transfer_out'
           ? 'out'
           : 'internal',
-    amount: t.amount,
-    currency: t.currency,
-    status: t.status,
+    amount: tx.amount,
+    currency: tx.currency,
+    status: tx.status,
     stage: '',
-    detail: t.method,
+    detail: tx.method,
   };
 }
 
@@ -134,12 +157,16 @@ export function amountProblem(
 ): string | null {
   if (text === '') return null;
   const n = Number(text);
-  if (!Number.isFinite(n) || n <= 0) return 'Enter an amount above zero.';
-  if (/\.\d{3,}/.test(text)) return 'Use at most two decimal places.';
+  if (!Number.isFinite(n) || n <= 0) return t('Enter an amount above zero.');
+  if (/\.\d{3,}/.test(text)) return t('Use at most two decimal places.');
   if (limits.min !== null && limits.min !== undefined && n < limits.min)
-    return `The minimum is ${formatMoney(limits.min, limits.currency)}.`;
+    return t('The minimum is {amount}.', { amount: formatMoney(limits.min, limits.currency) });
+  // maxLabel is English (e.g. 'Free margin') and is translated here.
   if (limits.max !== null && limits.max !== undefined && n > limits.max)
-    return `${limits.maxLabel ?? 'The maximum'} is ${formatMoney(limits.max, limits.currency)}.`;
+    return t('{limit} is {amount}.', {
+      limit: t(limits.maxLabel ?? 'The maximum'),
+      amount: formatMoney(limits.max, limits.currency),
+    });
   return null;
 }
 

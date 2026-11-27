@@ -19,6 +19,7 @@ import { ROUTES, useLinkClick, useSearchParam } from '../router';
 import { amountProblem, latestOperation, newIdempotencyKey } from '../money';
 import { AmountField, EndpointSelect, OperationCard } from '../components/money-ui';
 import { Card, ErrorNotice, Notice, PageHeader, Row, SectionTitle } from '../components/ui';
+import { t } from '../i18n';
 
 /**
  * Withdrawal: from the wallet or a live account. The money goes back where
@@ -60,7 +61,7 @@ export default function WithdrawalPage() {
   const amountError = amountProblem(amount, {
     min: limits?.min,
     max: Number.isFinite(max) ? max : null,
-    maxLabel: source === 'wallet' ? 'Available in your wallet' : 'Free margin',
+    maxLabel: source === 'wallet' ? t('Available in your wallet') : t('Free margin'),
   });
 
   // The preview follows the typing, a moment behind it.
@@ -115,20 +116,25 @@ export default function WithdrawalPage() {
     withdraw.mutate({ amount: Math.round(Number(amount) * 100) / 100, source });
   };
 
+  const [beforeLink, afterLink = ''] = heldUntil
+    ? t(
+        'Withdrawals are paused until {date} after a recent change to how you sign in, how we contact you or where we pay you. If that was not you, {link}.',
+        { date: formatDateTime(heldUntil) },
+      ).split('{link}')
+    : [];
   const blocked = heldUntil ? (
     <span>
-      Withdrawals are paused until {formatDateTime(heldUntil)} after a recent change to how you sign
-      in, how we contact you or where we pay you. If that was not you,{' '}
+      {beforeLink}
       <a href={ROUTES.security} onClick={goSecurity} className="font-medium underline">
-        secure your account
+        {t('secure your account')}
       </a>
-      .
+      {afterLink}
     </span>
   ) : v && !v.withdrawalsEnabled ? (
     <span>
-      Withdrawals unlock after the first verification step.{' '}
+      {t('Withdrawals unlock after the first verification step.')}{' '}
       <a href={ROUTES.verification} onClick={goVerify} className="font-medium underline">
-        Complete your profile
+        {t('Complete your profile')}
       </a>
       .
     </span>
@@ -146,7 +152,7 @@ export default function WithdrawalPage() {
             <Notice tone="info">{blocked}</Notice>
           ) : (
             <div className="space-y-5">
-              <Field label="From" htmlFor="withdraw-source">
+              <Field label={t('From')} htmlFor="withdraw-source">
                 <EndpointSelect
                   id="withdraw-source"
                   accounts={live}
@@ -166,14 +172,18 @@ export default function WithdrawalPage() {
                 error={amountError}
                 max={Number.isFinite(max) ? max : null}
                 hint={
-                  available !== null
-                    ? `${source === 'wallet' ? 'Available' : 'Free margin'}: ${formatMoney(available)}`
-                    : null
+                  available === null
+                    ? null
+                    : source === 'wallet'
+                      ? t('Available: {amount}', { amount: formatMoney(available) })
+                      : t('Free margin: {amount}', { amount: formatMoney(available) })
                 }
               />
               {preview.data && settled === amount && (
                 <div className="rounded-lg border border-[var(--border-default)] p-3">
-                  <div className="mb-2 text-xs font-medium text-text-secondary">Where it goes</div>
+                  <div className="mb-2 text-xs font-medium text-text-secondary">
+                    {t('Where it goes')}
+                  </div>
                   <div className="space-y-1.5">
                     {preview.data.allocations.map((a) => (
                       <Row key={a.label} label={a.label} value={formatMoney(a.amount)} />
@@ -190,7 +200,7 @@ export default function WithdrawalPage() {
                         onClick={goWallet}
                         className="font-medium underline"
                       >
-                        Add a bank account
+                        {t('Add a bank account')}
                       </a>
                     </Notice>
                   )}
@@ -217,7 +227,7 @@ export default function WithdrawalPage() {
                 disabled={!canSubmit}
                 loading={withdraw.isPending}
               >
-                Withdraw
+                {t('Withdraw')}
               </Button>
             </div>
           )}
@@ -225,20 +235,25 @@ export default function WithdrawalPage() {
         <Card className="h-fit p-5">
           <SectionTitle>How withdrawals work</SectionTitle>
           <ul className="list-disc space-y-1.5 ps-4 text-sm text-text-secondary">
-            <li>Each withdrawal asks you to confirm it is you.</li>
+            <li>{t('Each withdrawal asks you to confirm it is you.')}</li>
             <li>
-              Card deposits are paid back to the card in proportion to how you paid in; the rest
-              goes to a verified bank account in your name.
+              {t(
+                'Card deposits are paid back to the card in proportion to how you paid in; the rest goes to a verified bank account in your name.',
+              )}
             </li>
             <li>
-              The amount is held as soon as you ask.{' '}
+              {t('The amount is held as soon as you ask.')}{' '}
               {methods.data && methods.data.withdrawalReviewSeconds > 0
-                ? `It is reviewed and sent within about ${Math.max(1, Math.round(methods.data.withdrawalReviewSeconds / 60))} minute(s) here.`
-                : 'Our team reviews it before it is sent.'}{' '}
-              Until then you can cancel it.
+                ? t('It is reviewed and sent within about {n} minute(s) here.', {
+                    n: Math.max(1, Math.round(methods.data.withdrawalReviewSeconds / 60)),
+                  })
+                : t('Our team reviews it before it is sent.')}{' '}
+              {t('Until then you can cancel it.')}
             </li>
-            <li>If a withdrawal is cancelled or rejected, the money returns to your wallet.</li>
-            <li>Demo accounts hold virtual money and cannot be withdrawn from.</li>
+            <li>
+              {t('If a withdrawal is cancelled or rejected, the money returns to your wallet.')}
+            </li>
+            <li>{t('Demo accounts hold virtual money and cannot be withdrawn from.')}</li>
           </ul>
         </Card>
       </div>

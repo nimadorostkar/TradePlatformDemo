@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { TradingError } from '@/domain/common/errors';
+import { t } from '../i18n';
 
 /** The logic behind the status components (status.tsx). */
 
@@ -50,11 +51,11 @@ export function useNow(everyMs = 1_000): number {
 
 export function relativeAge(updatedAt: number, now: number): string {
   const seconds = Math.max(0, Math.round((now - updatedAt) / 1000));
-  if (seconds < 5) return 'just now';
-  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 5) return t('just now');
+  if (seconds < 60) return t('{n}s ago', { n: seconds });
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  return `${Math.round(minutes / 60)} h ago`;
+  if (minutes < 60) return t('{n} min ago', { n: minutes });
+  return t('{n} h ago', { n: Math.round(minutes / 60) });
 }
 
 export function useOnline(): boolean {

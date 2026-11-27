@@ -15,6 +15,7 @@ import { useSearchParam } from '../router';
 import { amountProblem, latestOperation, newIdempotencyKey } from '../money';
 import { AmountField, EndpointSelect, OperationCard } from '../components/money-ui';
 import { Card, ErrorNotice, Notice, PageHeader, SectionTitle } from '../components/ui';
+import { t } from '../i18n';
 
 /**
  * Transfer between the wallet and the client's own accounts. Each one is
@@ -72,7 +73,10 @@ export default function TransferPage() {
     from === 'wallet' ? (wallet.data?.available ?? null) : (source?.marginFree ?? null);
   const amountError = amountProblem(amount, {
     max: available,
-    maxLabel: from === 'wallet' ? 'Available in your wallet' : `Free margin on #${from}`,
+    maxLabel:
+      from === 'wallet'
+        ? t('Available in your wallet')
+        : t('Free margin on #{login}', { login: from }),
   });
   const canSubmit = !!to && amount !== '' && !amountError && !transfer.isPending;
 
@@ -92,11 +96,11 @@ export default function TransferPage() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <Card as="form" className="p-5" onSubmit={submit}>
           {all.length === 0 && accounts.data ? (
-            <Notice tone="info">Open a trading account to transfer money to it.</Notice>
+            <Notice tone="info">{t('Open a trading account to transfer money to it.')}</Notice>
           ) : (
             <div className="space-y-5">
               <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
-                <Field label="From" htmlFor="transfer-from">
+                <Field label={t('From')} htmlFor="transfer-from">
                   <EndpointSelect
                     id="transfer-from"
                     accounts={all}
@@ -110,17 +114,17 @@ export default function TransferPage() {
                   />
                 </Field>
                 <ArrowRight
-                  className="mx-auto mb-2 hidden h-5 w-5 text-text-muted sm:block"
+                  className="mx-auto mb-2 hidden h-5 w-5 text-text-muted rtl:-scale-x-100 sm:block"
                   aria-hidden
                 />
-                <Field label="To" htmlFor="transfer-to">
+                <Field label={t('To')} htmlFor="transfer-to">
                   <EndpointSelect
                     id="transfer-to"
                     accounts={targets}
                     value={to}
                     onChange={setTo}
                     wallet={walletAsTarget}
-                    emptyLabel={sourceDemo ? 'No other demo account' : 'No live account'}
+                    emptyLabel={sourceDemo ? t('No other demo account') : t('No live account')}
                   />
                 </Field>
               </div>
@@ -131,9 +135,11 @@ export default function TransferPage() {
                 error={amountError}
                 max={available}
                 hint={
-                  available !== null
-                    ? `${from === 'wallet' ? 'Available' : 'Free margin'}: ${formatMoney(available)}`
-                    : null
+                  available === null
+                    ? null
+                    : from === 'wallet'
+                      ? t('Available: {amount}', { amount: formatMoney(available) })
+                      : t('Free margin: {amount}', { amount: formatMoney(available) })
                 }
               />
               {transfer.isError && <ErrorNotice error={transfer.error} />}
@@ -145,7 +151,7 @@ export default function TransferPage() {
                 disabled={!canSubmit}
                 loading={transfer.isPending}
               >
-                Transfer
+                {t('Transfer')}
               </Button>
             </div>
           )}
@@ -154,12 +160,15 @@ export default function TransferPage() {
           <SectionTitle>Rules</SectionTitle>
           <ul className="list-disc space-y-1.5 ps-4 text-sm text-text-secondary">
             <li>
-              Real money moves between your wallet and live accounts; demo money between demo
-              accounts.
+              {t(
+                'Real money moves between your wallet and live accounts; demo money between demo accounts.',
+              )}
             </li>
-            <li>Only free margin can leave a trading account.</li>
+            <li>{t('Only free margin can leave a trading account.')}</li>
             <li>
-              A transfer happens once or not at all: if the trading server refuses, nothing moves.
+              {t(
+                'A transfer happens once or not at all: if the trading server refuses, nothing moves.',
+              )}
             </li>
           </ul>
         </Card>

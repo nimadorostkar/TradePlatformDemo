@@ -10,6 +10,7 @@ import {
   useOnline,
   type Tone,
 } from './status-utils';
+import { t } from '../i18n';
 
 /**
  * Small status pieces the blueprint asks every page to use (p55): explicit
@@ -39,7 +40,7 @@ export function StatusPill({ status, label }: { status: string; label?: string }
       {tone === 'pending' && (
         <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current" aria-hidden />
       )}
-      {label ?? known?.label ?? status.replace(/_/g, ' ')}
+      {t(label ?? known?.label ?? status.replace(/_/g, ' '))}
     </span>
   );
 }
@@ -64,7 +65,9 @@ export function Masked({
       <button
         type="button"
         aria-pressed={shown}
-        aria-label={shown ? `Hide ${label}` : `Show ${label}`}
+        aria-label={
+          shown ? t('Hide {what}', { what: t(label) }) : t('Show {what}', { what: t(label) })
+        }
         onClick={() => setShown((s) => !s)}
         className="rounded p-0.5 text-text-muted hover:text-text-primary"
       >
@@ -107,13 +110,14 @@ export function FreshnessBadge({
         )}
         aria-hidden
       />
-      {stale ? 'May be out of date · ' : 'Updated '}
-      {relativeAge(updatedAt, now)}
+      {t(stale ? 'May be out of date · {age}' : 'Updated {age}', {
+        age: relativeAge(updatedAt, now),
+      })}
       {onRefresh && (
         <button
           type="button"
           onClick={onRefresh}
-          aria-label="Refresh"
+          aria-label={t('Refresh')}
           className="rounded p-0.5 hover:text-text-primary"
         >
           <RefreshCw className={cn('h-3 w-3', fetching && 'animate-spin')} aria-hidden />
@@ -139,9 +143,11 @@ export function StatusBanner({ serviceError }: { serviceError?: unknown }) {
     >
       <WifiOff className="h-4 w-4 shrink-0 text-[var(--negative)]" aria-hidden />
       <p>
-        {online
-          ? 'The account service is not answering right now. Figures may be out of date, and deposits, withdrawals and transfers will wait until it is back. Your open positions are not affected.'
-          : 'You are offline. Figures may be out of date until the connection is back.'}
+        {t(
+          online
+            ? 'The account service is not answering right now. Figures may be out of date, and deposits, withdrawals and transfers will wait until it is back. Your open positions are not affected.'
+            : 'You are offline. Figures may be out of date until the connection is back.',
+        )}
       </p>
     </div>
   );

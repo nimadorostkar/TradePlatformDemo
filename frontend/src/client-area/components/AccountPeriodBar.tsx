@@ -1,6 +1,7 @@
 import type { ClientAccount } from '../api';
 import type { Period } from './use-account-period';
 import { AccountSelect, Segmented } from './ui';
+import { t } from '../i18n';
 
 /** Account + period pickers shared by Performance and History of orders. */
 export function AccountPeriodBar({
@@ -19,6 +20,9 @@ export function AccountPeriodBar({
   return (
     <div className="mb-5 flex flex-wrap items-center gap-3">
       <div className="w-full sm:w-80">
+        <label htmlFor="period-account" className="sr-only">
+          {t('Account')}
+        </label>
         <AccountSelect id="period-account" accounts={list} value={login} onChange={setLogin} />
       </div>
       <Segmented

@@ -2,13 +2,14 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Bot, RotateCcw, Send, UserRound } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
-import { Button, ErrorState, LoadingState } from '@/components/ui/primitives';
+import { Button } from '@/components/ui/primitives';
 import type { AssistantMessage, AssistantState, SupportConfig } from '../api';
 import { formatDateTime, paKeys, useAssistant, useClientAreaApi } from '../hooks';
 import { ROUTES, navigate, useLinkClick, type RouteName } from '../router';
-import { Card, ErrorNotice, Notice, Select } from './ui';
+import { Card, ErrorNotice, ErrorState, LoadingState, Notice, Select } from './ui';
 import { errorMessage, errorReference } from './format';
 import { assistantParts } from './assistant-text';
+import { t } from '../i18n';
 
 const SUGGESTIONS = [
   'What is my wallet balance?',
@@ -67,11 +68,12 @@ export function AssistantChat({
     return (
       <Card className="p-6 text-center">
         <p className="text-sm text-text-secondary">
-          The assistant is not set up on this server yet. Search the help centre, or send us a
-          request and the team will answer.
+          {t(
+            'The assistant is not set up on this server yet. Search the help centre, or send us a request and the team will answer.',
+          )}
         </p>
         <Button type="button" variant="primary" size="md" className="mt-3" onClick={onNewRequest}>
-          New request
+          {t('New request')}
         </Button>
       </Card>
     );
@@ -109,8 +111,8 @@ export function AssistantChat({
     <Card className="flex flex-col">
       <div className="flex items-center justify-between gap-3 border-b border-[var(--border-default)] px-4 py-3">
         <div className="flex items-center gap-2">
-          <Bot className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden />
-          <span className="text-sm font-semibold">XFIV assistant</span>
+          <Bot className="h-4 w-4 text-[var(--brand-text)]" aria-hidden />
+          <span className="text-sm font-semibold">{t('XFIV assistant')}</span>
         </div>
         {conversation && (
           <Button
@@ -122,7 +124,7 @@ export function AssistantChat({
             onClick={() => restart.mutate()}
           >
             <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-            New conversation
+            {t('New conversation')}
           </Button>
         )}
       </div>
@@ -130,24 +132,25 @@ export function AssistantChat({
       <div
         role="log"
         aria-live="polite"
-        aria-label="Conversation with the assistant"
+        aria-label={t('Conversation with the assistant')}
         className="max-h-[32rem] min-h-56 space-y-3 overflow-y-auto px-4 py-4"
       >
         {messages.length === 0 && !asking && (
           <div className="text-sm text-text-secondary">
             <p>
-              Ask about your balances, payments, accounts or verification. The assistant looks at
-              your account to answer and tells you where to go for anything you want to do.
+              {t(
+                'Ask about your balances, payments, accounts or verification. The assistant looks at your account to answer and tells you where to go for anything you want to do.',
+              )}
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
                   type="button"
-                  onClick={() => send(s)}
+                  onClick={() => send(t(s))}
                   className="rounded-full border border-[var(--border-default)] px-3 py-1 text-xs text-text-primary hover:bg-[var(--surface-raised)]"
                 >
-                  {s}
+                  {t(s)}
                 </button>
               ))}
             </div>
@@ -161,7 +164,7 @@ export function AssistantChat({
             <Bubble message={{ id: 0, role: 'user', body: asking, createdAt: '' }} />
             <p className="flex items-center gap-2 text-sm text-text-muted" role="status">
               <Bot className="h-4 w-4 animate-pulse" aria-hidden />
-              Looking into it…
+              {t('Looking into it…')}
             </p>
           </>
         )}
@@ -173,18 +176,20 @@ export function AssistantChat({
         {restart.isError && <ErrorNotice error={restart.error} className="mb-3" />}
         {turnsLeft === 0 ? (
           <Notice tone="info" className="mb-3">
-            This conversation is full. Start a new one, or talk to a person.
+            {t('This conversation is full. Start a new one, or talk to a person.')}
           </Notice>
         ) : (
           turnsLeft <= 5 && (
             <p className="mb-2 text-xs text-text-muted">
-              {turnsLeft} {turnsLeft === 1 ? 'question' : 'questions'} left in this conversation.
+              {turnsLeft === 1
+                ? t('{n} question left in this conversation.', { n: turnsLeft })
+                : t('{n} questions left in this conversation.', { n: turnsLeft })}
             </p>
           )
         )}
         <form onSubmit={onSubmit} className="flex items-end gap-2">
           <label htmlFor="assistant-message" className="sr-only">
-            Your question
+            {t('Your question')}
           </label>
           <textarea
             id="assistant-message"
@@ -194,7 +199,7 @@ export function AssistantChat({
             maxLength={limits.messageLength}
             rows={2}
             disabled={turnsLeft === 0}
-            placeholder="Ask a question"
+            placeholder={t('Ask a question')}
             className="min-h-10 w-full flex-1 resize-y rounded border border-[var(--border-default)] bg-[var(--background-primary)] px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-[var(--focus-ring)]"
           />
           <Button
@@ -203,15 +208,16 @@ export function AssistantChat({
             size="md"
             loading={ask.isPending}
             disabled={!draft.trim() || turnsLeft === 0}
-            aria-label="Send"
+            aria-label={t('Send')}
           >
-            <Send className="h-4 w-4" aria-hidden />
+            <Send className="h-4 w-4 rtl:-scale-x-100" aria-hidden />
           </Button>
         </form>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className="max-w-prose text-xs text-text-muted">
-            The assistant can read your account but cannot change anything, and it can be wrong.
-            Never send passwords, codes or full card numbers.
+            {t(
+              'The assistant can read your account but cannot change anything, and it can be wrong. Never send passwords, codes or full card numbers.',
+            )}
           </p>
           {conversation && messages.length > 0 ? (
             <Button
@@ -222,12 +228,12 @@ export function AssistantChat({
               aria-expanded={handingOff}
             >
               <UserRound className="h-3.5 w-3.5" aria-hidden />
-              Talk to a person
+              {t('Talk to a person')}
             </Button>
           ) : (
             <Button type="button" size="sm" onClick={onNewRequest}>
               <UserRound className="h-3.5 w-3.5" aria-hidden />
-              Talk to a person
+              {t('Talk to a person')}
             </Button>
           )}
         </div>
@@ -251,8 +257,8 @@ function Bubble({ message }: { message: AssistantMessage }) {
             : 'border border-[var(--border-default)] bg-[var(--surface-raised)]',
         )}
       >
-        <span className="sr-only">{mine ? 'You:' : 'Assistant:'}</span>
-        <p className="whitespace-pre-line break-words">
+        <span className="sr-only">{mine ? t('You:') : t('Assistant:')}</span>
+        <p className="whitespace-pre-line break-words" dir="auto">
           {mine
             ? message.body
             : assistantParts(message.body).map((part, i) =>
@@ -279,7 +285,7 @@ function PageLink({ page, text }: { page: RouteName; text: string }) {
     <a
       href={ROUTES[page]}
       onClick={onClick}
-      className="font-medium text-[var(--brand-primary)] underline"
+      className="font-medium text-[var(--brand-text)] underline"
     >
       {text}
     </a>
@@ -311,25 +317,25 @@ function HandOff({ config, onCancel }: { config: SupportConfig; onCancel: () => 
       }}
     >
       <p className="mb-3 text-sm">
-        We will open a request with this conversation, and the team will reply there.
+        {t('We will open a request with this conversation, and the team will reply there.')}
       </p>
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-sm">
-          <span className="mb-1 block text-xs text-text-secondary">What is it about?</span>
+          <span className="mb-1 block text-xs text-text-secondary">{t('What is it about?')}</span>
           <Select value={category} onChange={(e) => setCategory(e.target.value)} required>
             <option value="" disabled>
-              Choose
+              {t('Choose')}
             </option>
             {config.categories.map((c) => (
               <option key={c.value} value={c.value}>
-                {c.label}
+                {t(c.label)}
               </option>
             ))}
           </Select>
         </label>
         <label className="min-w-56 flex-1 text-sm">
           <span className="mb-1 block text-xs text-text-secondary">
-            Anything to add? (optional)
+            {t('Anything to add? (optional)')}
           </span>
           <input
             value={note}
@@ -348,10 +354,10 @@ function HandOff({ config, onCancel }: { config: SupportConfig; onCancel: () => 
           loading={handOff.isPending}
           disabled={!category}
         >
-          Send to the team
+          {t('Send to the team')}
         </Button>
         <Button type="button" size="md" onClick={onCancel}>
-          Cancel
+          {t('Cancel')}
         </Button>
       </div>
     </form>

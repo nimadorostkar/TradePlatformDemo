@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, ChevronDown, CircleUser, Clock } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
-import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/primitives';
+import { Button, Field, Input } from '@/components/ui/primitives';
 import { TradingError } from '@/domain/common/errors';
 import { COUNTRIES } from '@/features/auth/countries';
 import type {
@@ -21,12 +21,23 @@ import {
   useInvalidateVerification,
   useVerification,
 } from '../hooks';
+import { t } from '../i18n';
 import { ROUTES, useLinkClick } from '../router';
-import { Card, ErrorNotice, Notice, PageHeader, SectionTitle, Select } from '../components/ui';
+import {
+  Card,
+  ErrorNotice,
+  ErrorState,
+  LoadingState,
+  Notice,
+  PageHeader,
+  SectionTitle,
+  Select,
+} from '../components/ui';
 import { errorMessage, errorReference } from '../components/format';
 import { DocumentUpload } from '../components/DocumentUpload';
 import { DocumentList } from '../components/kyc-documents';
 
+/** English: translated where shown. */
 const LEVELS = ['Not verified', 'Identity verified', 'Address verified', 'Fully verified'];
 
 export default function VerificationPage() {
@@ -68,7 +79,9 @@ export default function VerificationPage() {
             <CircleUser className="h-6 w-6" aria-hidden />
           </span>
           <div>
-            <div className="text-xs text-text-secondary">Level {v.level} of 3</div>
+            <div className="text-xs text-text-secondary">
+              {t('Level {level} of 3', { level: v.level })}
+            </div>
             <div
               className={cn(
                 'text-2xl font-semibold',
@@ -79,24 +92,26 @@ export default function VerificationPage() {
                     : 'text-[var(--negative)]',
               )}
             >
-              {LEVELS[v.level] ?? 'Not verified'}
+              {t(LEVELS[v.level] ?? 'Not verified')}
             </div>
             <div className="text-xs text-text-muted">
-              {v.stepsComplete}/{v.stepsTotal} steps complete
+              {t('{done}/{total} steps complete', { done: v.stepsComplete, total: v.stepsTotal })}
             </div>
           </div>
         </Card>
         <Card className="p-5">
-          <div className="text-xs text-text-secondary">Deposit limit</div>
+          <div className="text-xs text-text-secondary">{t('Deposit limit')}</div>
           <div className="text-2xl font-semibold tabular-nums">
-            {v.depositLimit === null ? 'Unlimited' : formatMoney(v.depositLimit)}
+            {v.depositLimit === null ? t('Unlimited') : formatMoney(v.depositLimit)}
           </div>
           <div className="text-xs text-text-muted">
             {v.depositLimit === null
-              ? 'Every deposit limit is lifted.'
+              ? t('Every deposit limit is lifted.')
               : v.depositLimit === 0
-                ? 'Complete your profile to start depositing'
-                : `${formatMoney(v.depositRemaining ?? 0)} remaining at this level`}
+                ? t('Complete your profile to start depositing')
+                : t('{amount} remaining at this level', {
+                    amount: formatMoney(v.depositRemaining ?? 0),
+                  })}
           </div>
         </Card>
       </div>
@@ -117,7 +132,7 @@ export default function VerificationPage() {
                 type="button"
                 onClick={() => setOpen(isOpen ? '' : step.id)}
                 aria-expanded={isOpen}
-                className="flex w-full items-center gap-4 px-5 py-4 text-left"
+                className="flex w-full items-center gap-4 px-5 py-4 text-start"
               >
                 <StepBadge index={index + 1} status={step.status} locked={locked} />
                 <span
@@ -126,7 +141,7 @@ export default function VerificationPage() {
                     locked ? 'text-text-muted' : 'text-text-primary',
                   )}
                 >
-                  {step.title}
+                  {t(step.title)}
                 </span>
                 <StatusText status={step.status} attention={attention} />
                 <ChevronDown
@@ -138,7 +153,7 @@ export default function VerificationPage() {
                 />
               </button>
               {isOpen && (
-                <div className="px-5 pb-6 sm:pl-[4.25rem]">
+                <div className="px-5 pb-6 sm:ps-[4.25rem]">
                   {step.id === 'profile' && (
                     <ProfileStep step={step} email={user.email} phone={user.phone} />
                   )}
@@ -188,23 +203,23 @@ function StepBadge({ index, status, locked }: { index: number; status: string; l
 
 function StatusText({ status, attention }: { status: string; attention: boolean }) {
   if (status === 'verified')
-    return <span className="text-xs font-medium text-[var(--positive)]">Verified</span>;
+    return <span className="text-xs font-medium text-[var(--positive)]">{t('Verified')}</span>;
   if (status === 'pending')
-    return <span className="text-xs font-medium text-[var(--warning)]">In review</span>;
+    return <span className="text-xs font-medium text-[var(--warning)]">{t('In review')}</span>;
   if (attention)
-    return <span className="text-xs font-medium text-[var(--negative)]">Action needed</span>;
+    return <span className="text-xs font-medium text-[var(--negative)]">{t('Action needed')}</span>;
   return null;
 }
 
 function Unlocks({ items }: { items: string[] }) {
   return (
     <div className="mt-4">
-      <div className="text-xs text-text-secondary">Features and limits</div>
+      <div className="text-xs text-text-secondary">{t('Features and limits')}</div>
       <ul className="mt-1 space-y-0.5 text-sm">
         {items.map((item) => (
           <li key={item} className="flex items-center gap-2">
             <span className="h-1 w-1 rounded-full bg-text-muted" aria-hidden />
-            {item}
+            {t(item)}
           </li>
         ))}
       </ul>
@@ -215,7 +230,7 @@ function Unlocks({ items }: { items: string[] }) {
 function Locked({ step }: { step: VerificationStep }) {
   return (
     <>
-      <p className="text-sm text-text-secondary">Complete the previous steps first.</p>
+      <p className="text-sm text-text-secondary">{t('Complete the previous steps first.')}</p>
       <Unlocks items={step.unlocks} />
     </>
   );
@@ -234,11 +249,13 @@ function ReviewState({
   if (step.status === 'pending') {
     return (
       <Notice tone="info">
-        We are checking what you sent.{' '}
+        {t('We are checking what you sent.')}{' '}
         {review?.dueAt
-          ? `On this demo platform it is approved automatically by ${formatDateTime(review.dueAt)}.`
-          : 'Our team usually decides within one working day.'}{' '}
-        This page updates by itself, and you will get a notification.
+          ? t('On this demo platform it is approved automatically by {time}.', {
+              time: formatDateTime(review.dueAt),
+            })
+          : t('Our team usually decides within one working day.')}{' '}
+        {t('This page updates by itself, and you will get a notification.')}
       </Notice>
     );
   }
@@ -248,8 +265,10 @@ function ReviewState({
         {verifiedText}
         {review?.expiresAt && (
           <span className="block text-xs text-text-secondary">
-            Your document is valid until {formatDateTime(review.expiresAt)}. Upload a new one before
-            then to stay verified.
+            {t(
+              'Your document is valid until {time}. Upload a new one before then to stay verified.',
+              { time: formatDateTime(review.expiresAt) },
+            )}
           </span>
         )}
       </Notice>
@@ -258,15 +277,24 @@ function ReviewState({
   if (review?.status === 'rejected') {
     return (
       <Notice tone="error">
-        What you sent was not accepted: {review.reason || 'no reason was given.'} Please send it
-        again below.
+        {review.reason ? (
+          // The reason is the reviewer's own words: kept apart so its direction holds.
+          <WithValue
+            text={t('What you sent was not accepted: {reason} Please send it again below.')}
+            name="reason"
+            value={review.reason}
+          />
+        ) : (
+          t('What you sent was not accepted: no reason was given. Please send it again below.')
+        )}
       </Notice>
     );
   }
   if (review?.status === 'expired') {
     return (
       <Notice tone="error">
-        {review.reason || 'Your document has expired.'} Upload a document that is still valid.
+        {review.reason ? t(review.reason) : t('Your document has expired.')}{' '}
+        {t('Upload a document that is still valid.')}
       </Notice>
     );
   }
@@ -278,7 +306,7 @@ function SubmittedDocuments({ review }: { review: VerificationReview | null | un
   return (
     <div className="mt-4">
       <div className="mb-1 text-xs text-text-secondary">
-        Sent {formatDateTime(review.submittedAt)}
+        {t('Sent {time}', { time: formatDateTime(review.submittedAt) })}
       </div>
       <DocumentList documents={review.documents} />
     </div>
@@ -297,13 +325,13 @@ function ProfileStep({
   const goProfile = useLinkClick(ROUTES.profile);
   const missing = step.missing ?? [];
   const items = [
-    { label: maskEmail(email), done: true },
-    { label: phone ? phone : 'Phone number', done: !missing.includes('phone') },
-    { label: 'Add profile information', done: !missing.some((m) => m !== 'phone') },
+    { label: maskEmail(email), done: true, ltr: true },
+    { label: phone ? phone : t('Phone number'), done: !missing.includes('phone'), ltr: !!phone },
+    { label: t('Add profile information'), done: !missing.some((m) => m !== 'phone'), ltr: false },
   ];
   return (
     <>
-      <div className="text-xs text-text-secondary">Required to confirm</div>
+      <div className="text-xs text-text-secondary">{t('Required to confirm')}</div>
       <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {items.map((item) => (
           <li key={item.label} className="flex items-center gap-1.5">
@@ -312,7 +340,12 @@ function ProfileStep({
             ) : (
               <span className="h-1 w-1 rounded-full bg-text-muted" aria-hidden />
             )}
-            <span className={item.done ? 'text-text-secondary' : ''}>{item.label}</span>
+            <span
+              dir={item.ltr ? 'ltr' : undefined}
+              className={item.done ? 'text-text-secondary' : ''}
+            >
+              {item.label}
+            </span>
           </li>
         ))}
       </ul>
@@ -323,7 +356,7 @@ function ProfileStep({
           onClick={goProfile}
           className="mt-5 inline-flex h-11 items-center rounded bg-[var(--brand-primary)] px-5 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
         >
-          Complete now
+          {t('Complete now')}
         </a>
       )}
     </>
@@ -346,6 +379,7 @@ function useSubmitted() {
   };
 }
 
+/** English labels: translated where shown. */
 const DOCUMENT_TYPES = [
   { value: 'passport', label: 'Passport' },
   { value: 'id_card', label: 'National ID card' },
@@ -391,14 +425,18 @@ function IdentityStep({
   if (step.status === 'verified' || step.status === 'pending') {
     return (
       <>
-        <ReviewState step={step} review={step.review} verifiedText="Your identity is verified." />
+        <ReviewState
+          step={step}
+          review={step.review}
+          verifiedText={t('Your identity is verified.')}
+        />
         <dl className="mt-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
           <Detail
-            label="Document"
-            value={DOCUMENT_TYPES.find((d) => d.value === previous.documentType)?.label ?? '—'}
+            label={t('Document')}
+            value={t(DOCUMENT_TYPES.find((d) => d.value === previous.documentType)?.label ?? '—')}
           />
-          <Detail label="Number" value={previous.documentNumber || '—'} />
-          <Detail label="Date of birth" value={previous.dateOfBirth || '—'} />
+          <Detail label={t('Number')} value={previous.documentNumber || '—'} />
+          <Detail label={t('Date of birth')} value={previous.dateOfBirth || '—'} />
         </dl>
         <SubmittedDocuments review={step.review} />
         <Unlocks items={step.unlocks} />
@@ -418,11 +456,12 @@ function IdentityStep({
     >
       <ReviewState step={step} review={step.review} verifiedText="" />
       <p className="text-sm text-text-secondary">
-        Send a government-issued identity document that is still valid, and a selfie of you holding
-        it. Make sure every corner is in the picture and the text is sharp.
+        {t(
+          'Send a government-issued identity document that is still valid, and a selfie of you holding it. Make sure every corner is in the picture and the text is sharp.',
+        )}
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Document type" htmlFor="id-type">
+        <Field label={t('Document type')} htmlFor="id-type">
           <Select
             id="id-type"
             value={documentType}
@@ -430,12 +469,12 @@ function IdentityStep({
           >
             {DOCUMENT_TYPES.map((d) => (
               <option key={d.value} value={d.value}>
-                {d.label}
+                {t(d.label)}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Document number" htmlFor="id-number">
+        <Field label={t('Document number')} htmlFor="id-number">
           <Input
             id="id-number"
             value={documentNumber}
@@ -447,7 +486,7 @@ function IdentityStep({
             maxLength={32}
           />
         </Field>
-        <Field label="Date of birth" htmlFor="id-dob" hint="You must be at least 18.">
+        <Field label={t('Date of birth')} htmlFor="id-dob" hint={t('You must be at least 18.')}>
           <Input
             id="id-dob"
             type="date"
@@ -459,7 +498,7 @@ function IdentityStep({
             required
           />
         </Field>
-        <Field label="Expiry date" htmlFor="id-expiry" hint="As printed on the document.">
+        <Field label={t('Expiry date')} htmlFor="id-expiry" hint={t('As printed on the document.')}>
           <Input
             id="id-expiry"
             type="date"
@@ -474,7 +513,7 @@ function IdentityStep({
       <div className="grid gap-3">
         <DocumentUpload
           kind="id_front"
-          label={passport ? 'Photo page of your passport' : 'Front of the document'}
+          label={passport ? t('Photo page of your passport') : t('Front of the document')}
           pdfAllowed
           value={front}
           onChange={setFront}
@@ -482,7 +521,7 @@ function IdentityStep({
         {!passport && (
           <DocumentUpload
             kind="id_back"
-            label="Back of the document"
+            label={t('Back of the document')}
             pdfAllowed
             value={back}
             onChange={setBack}
@@ -490,8 +529,8 @@ function IdentityStep({
         )}
         <DocumentUpload
           kind="selfie"
-          label="Selfie holding the document"
-          hint="A photo of your face next to the document, JPEG or PNG"
+          label={t('Selfie holding the document')}
+          hint={t('A photo of your face next to the document, JPEG or PNG')}
           pdfAllowed={false}
           value={selfie}
           onChange={setSelfie}
@@ -507,7 +546,7 @@ function IdentityStep({
         loading={submit.isPending}
         disabled={!ready}
       >
-        Send for review
+        {t('Send for review')}
       </Button>
     </form>
   );
@@ -517,8 +556,10 @@ function AutoReviewNote({ verification }: { verification: Verification }) {
   if (verification.autoReviewSeconds <= 0) return null;
   return (
     <p className="text-xs text-text-muted">
-      This is a demo platform: what you send is approved automatically after about{' '}
-      {verification.autoReviewSeconds} seconds unless our team decides first.
+      {t(
+        'This is a demo platform: what you send is approved automatically after about {seconds} seconds unless our team decides first.',
+        { seconds: verification.autoReviewSeconds },
+      )}
     </p>
   );
 }
@@ -560,14 +601,14 @@ function AddressStep({
         <ReviewState
           step={step}
           review={step.review}
-          verifiedText="Your residential address is verified."
+          verifiedText={t('Your residential address is verified.')}
         />
         <dl className="mt-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-          <Detail label="Address" value={s.address || '—'} />
-          <Detail label="City" value={s.city || '—'} />
-          <Detail label="Postal code" value={s.postalCode || '—'} />
+          <Detail label={t('Address')} value={s.address || '—'} />
+          <Detail label={t('City')} value={s.city || '—'} />
+          <Detail label={t('Postal code')} value={s.postalCode || '—'} />
           <Detail
-            label="Country"
+            label={t('Country')}
             value={COUNTRIES.find((c) => c.code === s.country)?.name ?? s.country ?? '—'}
           />
         </dl>
@@ -587,7 +628,7 @@ function AddressStep({
     >
       <ReviewState step={step} review={step.review} verifiedText="" />
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Street address" htmlFor="addr-line" className="sm:col-span-2">
+        <Field label={t('Street address')} htmlFor="addr-line" className="sm:col-span-2">
           <Input
             id="addr-line"
             value={address}
@@ -599,7 +640,7 @@ function AddressStep({
             maxLength={160}
           />
         </Field>
-        <Field label="City" htmlFor="addr-city">
+        <Field label={t('City')} htmlFor="addr-city">
           <Input
             id="addr-city"
             value={city}
@@ -610,7 +651,7 @@ function AddressStep({
             maxLength={80}
           />
         </Field>
-        <Field label="Postal code" htmlFor="addr-postal">
+        <Field label={t('Postal code')} htmlFor="addr-postal">
           <Input
             id="addr-postal"
             value={postalCode}
@@ -620,7 +661,7 @@ function AddressStep({
             required
           />
         </Field>
-        <Field label="Country" htmlFor="addr-country">
+        <Field label={t('Country')} htmlFor="addr-country">
           <Select
             id="addr-country"
             value={country}
@@ -639,8 +680,8 @@ function AddressStep({
       </div>
       <DocumentUpload
         kind="proof_of_address"
-        label="Proof of address"
-        hint="A utility bill or bank statement from the last 3 months, in your name"
+        label={t('Proof of address')}
+        hint={t('A utility bill or bank statement from the last 3 months, in your name')}
         pdfAllowed
         value={proof}
         onChange={setProof}
@@ -655,7 +696,7 @@ function AddressStep({
         loading={submit.isPending}
         disabled={!proof}
       >
-        Send for review
+        {t('Send for review')}
       </Button>
     </form>
   );
@@ -674,21 +715,21 @@ function SuitabilityStep({
     const review = step.review;
     return (
       <>
-        <Notice tone="success">Your experience and tax details are on file.</Notice>
+        <Notice tone="success">{t('Your experience and tax details are on file.')}</Notice>
         <dl className="mt-4 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
           <Detail
-            label="Assessment"
-            value={review?.appropriate ? 'Appropriate' : 'Risk warning acknowledged'}
+            label={t('Assessment')}
+            value={review?.appropriate ? t('Appropriate') : t('Risk warning acknowledged')}
           />
           <Detail
-            label="Tax residence"
+            label={t('Tax residence')}
             value={
               COUNTRIES.find((c) => c.code === review?.taxResidence)?.name ??
               review?.taxResidence ??
               '—'
             }
           />
-          <Detail label="Tax number" value={review?.tin ?? 'Not given'} />
+          <Detail label={t('Tax number')} value={review?.tin ?? t('Not given')} />
         </dl>
         <Unlocks items={step.unlocks} />
       </>
@@ -744,15 +785,16 @@ function SuitabilityQuestionnaire({
       className="max-w-2xl space-y-6"
     >
       <p className="text-sm text-text-secondary">
-        The law asks us to check that leveraged trading is appropriate for you and to record where
-        you pay tax. Your answers are kept private.
+        {t(
+          'The law asks us to check that leveraged trading is appropriate for you and to record where you pay tax. Your answers are kept private.',
+        )}
       </p>
 
       <fieldset className="space-y-3">
-        <legend className="mb-2 text-sm font-semibold">About you</legend>
+        <legend className="mb-2 text-sm font-semibold">{t('About you')}</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           {form.profile.map((field) => (
-            <Field key={field.id} label={field.label} htmlFor={`sp-${field.id}`}>
+            <Field key={field.id} label={t(field.label)} htmlFor={`sp-${field.id}`}>
               <Select
                 id={`sp-${field.id}`}
                 value={profile[field.id] ?? ''}
@@ -760,11 +802,11 @@ function SuitabilityQuestionnaire({
                 required
               >
                 <option value="" disabled>
-                  Choose…
+                  {t('Choose…')}
                 </option>
                 {field.choices.map((c) => (
                   <option key={c.value} value={c.value}>
-                    {c.label}
+                    {t(c.label)}
                   </option>
                 ))}
               </Select>
@@ -774,11 +816,11 @@ function SuitabilityQuestionnaire({
       </fieldset>
 
       <div className="space-y-4">
-        <div className="text-sm font-semibold">What you know about leveraged trading</div>
+        <div className="text-sm font-semibold">{t('What you know about leveraged trading')}</div>
         {form.questions.map((q, index) => (
           <fieldset key={q.id}>
             <legend className="mb-1.5 text-sm">
-              {index + 1}. {q.text}
+              {index + 1}. {t(q.text)}
             </legend>
             <div className="flex flex-wrap gap-x-5 gap-y-1">
               {q.choices.map((c) => (
@@ -791,7 +833,7 @@ function SuitabilityQuestionnaire({
                     onChange={() => setAnswers((a) => ({ ...a, [q.id]: c.value }))}
                     required
                   />
-                  {c.label}
+                  {t(c.label)}
                 </label>
               ))}
             </div>
@@ -800,7 +842,7 @@ function SuitabilityQuestionnaire({
       </div>
 
       <fieldset className="space-y-3">
-        <legend className="mb-2 text-sm font-semibold">Tax residence (CRS and FATCA)</legend>
+        <legend className="mb-2 text-sm font-semibold">{t('Tax residence (CRS and FATCA)')}</legend>
         <label className="flex items-start gap-2 text-sm">
           <input
             type="checkbox"
@@ -808,10 +850,10 @@ function SuitabilityQuestionnaire({
             checked={usPerson}
             onChange={(e) => setUsPerson(e.target.checked)}
           />
-          I am a US citizen or a US tax resident.
+          {t('I am a US citizen or a US tax resident.')}
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Country of tax residence" htmlFor="sp-tax">
+          <Field label={t('Country of tax residence')} htmlFor="sp-tax">
             <Select
               id="sp-tax"
               value={taxResidence}
@@ -827,9 +869,9 @@ function SuitabilityQuestionnaire({
             </Select>
           </Field>
           <Field
-            label={usPerson ? 'SSN or ITIN' : 'Tax identification number'}
+            label={usPerson ? t('SSN or ITIN') : t('Tax identification number')}
             htmlFor="sp-tin"
-            hint={usPerson ? '9 digits.' : 'Leave empty if you do not have one.'}
+            hint={usPerson ? t('9 digits.') : t('Leave empty if you do not have one.')}
           >
             <Input
               id="sp-tin"
@@ -842,7 +884,7 @@ function SuitabilityQuestionnaire({
             />
           </Field>
           {!tin.trim() && !usPerson && (
-            <Field label="Why there is no number" htmlFor="sp-notin" className="sm:col-span-2">
+            <Field label={t('Why there is no number')} htmlFor="sp-notin" className="sm:col-span-2">
               <Select
                 id="sp-notin"
                 value={noTinReason}
@@ -850,11 +892,11 @@ function SuitabilityQuestionnaire({
                 required
               >
                 <option value="" disabled>
-                  Choose…
+                  {t('Choose…')}
                 </option>
                 {form.noTinReasons.map((c) => (
                   <option key={c.value} value={c.value}>
-                    {c.label}
+                    {t(c.label)}
                   </option>
                 ))}
               </Select>
@@ -869,8 +911,9 @@ function SuitabilityQuestionnaire({
             onChange={(e) => setDeclaration(e.target.checked)}
             required
           />
-          I declare that this tax information is true and complete, and I will tell you within 30
-          days if it changes.
+          {t(
+            'I declare that this tax information is true and complete, and I will tell you within 30 days if it changes.',
+          )}
         </label>
       </fieldset>
 
@@ -887,7 +930,7 @@ function SuitabilityQuestionnaire({
       <Unlocks items={step.unlocks} />
       {!riskWarning && (
         <Button type="submit" variant="primary" size="lg" loading={submit.isPending}>
-          Submit answers
+          {t('Submit answers')}
         </Button>
       )}
     </form>
@@ -912,22 +955,38 @@ function RiskWarning({
     >
       <div className="mb-2 flex items-center gap-2 font-semibold">
         <AlertTriangle className="h-4 w-4 text-[var(--warning)]" aria-hidden />
-        Leveraged trading may not be appropriate for you
+        {t('Leveraged trading may not be appropriate for you')}
       </div>
-      <p>{text}</p>
+      <p>{t(text)}</p>
       <p className="mt-2 text-text-secondary">
-        You may change your answers, or go on knowing the risk. Going on is recorded with your
-        answers.
+        {t(
+          'You may change your answers, or go on knowing the risk. Going on is recorded with your answers.',
+        )}
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button type="button" size="md" onClick={onBack}>
-          Change my answers
+          {t('Change my answers')}
         </Button>
         <Button type="button" variant="primary" size="md" loading={pending} onClick={onAccept}>
-          I understand the risk, continue
+          {t('I understand the risk, continue')}
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * A translated sentence with one value set apart in <bdi>, so a value written
+ * in the other direction does not reorder the sentence around it.
+ */
+function WithValue({ text, name, value }: { text: string; name: string; value: string }) {
+  const [before, after = ''] = text.split(`{${name}}`);
+  return (
+    <>
+      {before}
+      <bdi>{value}</bdi>
+      {after}
+    </>
   );
 }
 

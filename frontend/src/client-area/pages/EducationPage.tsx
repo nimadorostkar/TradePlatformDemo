@@ -1,15 +1,26 @@
 import { ArrowLeft, BookOpen, Clock } from 'lucide-react';
-import { LESSONS, LEVEL_LABEL, type LessonLevel } from '../content/education';
+import { LESSONS, LEVEL_LABEL, type Lesson, type LessonLevel } from '../content/education';
+import { LESSONS_FA } from '../content/education.fa';
+import { LESSONS_AR } from '../content/education.ar';
 import { Card, Notice, PageHeader, Segmented } from '../components/ui';
 import { navigate, useQueryState, useSearchParam } from '../router';
+import { t, useLocale, type Locale } from '../i18n';
 
 const LEVELS = ['all', 'beginner', 'intermediate', 'platform'] as const;
 type LevelFilter = (typeof LEVELS)[number];
 
+/** The lessons in each language: the same ids, levels and reading times. */
+const LESSONS_BY_LOCALE: Record<Locale, readonly Lesson[]> = {
+  en: LESSONS,
+  fa: LESSONS_FA,
+  ar: LESSONS_AR,
+};
+
 /** Short lessons on trading basics, risk and the platform. */
 export default function EducationPage() {
+  const lessons = LESSONS_BY_LOCALE[useLocale()];
   const lessonId = useSearchParam('lesson');
-  const lesson = LESSONS.find((l) => l.id === lessonId);
+  const lesson = lessons.find((l) => l.id === lessonId);
   const [level, setLevel] = useQueryState<LevelFilter>('level', LEVELS, 'all');
 
   if (lesson) {
@@ -21,10 +32,10 @@ export default function EducationPage() {
           className="mb-4 inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary"
         >
           <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
-          All lessons
+          {t('All lessons')}
         </button>
         <div className="mb-1 text-xs text-text-muted">
-          {LEVEL_LABEL[lesson.level]} · {lesson.minutes} min read
+          {t(LEVEL_LABEL[lesson.level])} · {t('{n} min read', { n: lesson.minutes })}
         </div>
         <h1 className="mb-2 text-2xl font-semibold tracking-tight">{lesson.title}</h1>
         <p className="mb-6 text-text-secondary">{lesson.summary}</p>
@@ -41,14 +52,15 @@ export default function EducationPage() {
           ))}
         </div>
         <Notice tone="info" className="mt-8">
-          Educational material only, not investment advice. Trading leveraged products carries a
-          high risk of losing money.
+          {t(
+            'Educational material only, not investment advice. Trading leveraged products carries a high risk of losing money.',
+          )}
         </Notice>
       </article>
     );
   }
 
-  const shown = LESSONS.filter((l) => level === 'all' || l.level === level);
+  const shown = lessons.filter((l) => level === 'all' || l.level === level);
   return (
     <>
       <PageHeader
@@ -71,10 +83,10 @@ export default function EducationPage() {
           <Card key={l.id} as="article" className="flex flex-col p-5">
             <div className="mb-2 flex items-center gap-2 text-xs text-text-muted">
               <BookOpen className="h-3.5 w-3.5" aria-hidden />
-              {LEVEL_LABEL[l.level]}
+              {t(LEVEL_LABEL[l.level])}
               <span className="ms-auto inline-flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5" aria-hidden />
-                {l.minutes} min
+                {t('{n} min', { n: l.minutes })}
               </span>
             </div>
             <h2 className="mb-1 font-semibold">{l.title}</h2>
@@ -86,9 +98,9 @@ export default function EducationPage() {
                 event.preventDefault();
                 navigate(window.location.pathname, { search: `?lesson=${l.id}` });
               }}
-              className="text-sm font-medium text-[var(--brand-primary)] hover:underline"
+              className="text-sm font-medium text-[var(--brand-text)] hover:underline"
             >
-              Read lesson
+              {t('Read lesson')}
             </a>
           </Card>
         ))}

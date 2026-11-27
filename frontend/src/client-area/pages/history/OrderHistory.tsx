@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
 import { useServices } from '@/app/providers/services';
-import { LoadingState } from '@/components/ui/primitives';
 import { cn } from '@/components/ui/cn';
 import type { HistoricalOrder } from '@/domain/common/models';
 import { formatDateTime } from '../../hooks';
@@ -8,6 +7,8 @@ import { AccountPeriodBar } from '../../components/AccountPeriodBar';
 import { rangeFor, useAccountPeriod } from '../../components/use-account-period';
 import { DataTable, type Column } from '../../components/DataTable';
 import { StatusPill } from '../../components/status';
+import { LoadingState } from '../../components/ui';
+import { t } from '../../i18n';
 
 const time = (o: HistoricalOrder) => o.updateTime ?? o.setupTime ?? 0;
 
@@ -46,9 +47,9 @@ const COLUMNS: Column<HistoricalOrder>[] = [
             o.side === 'buy' ? 'text-[var(--positive)]' : 'text-[var(--negative)]',
           )}
         >
-          {o.side}
+          {t(o.side)}
         </span>{' '}
-        <span className="text-text-secondary">{o.kind}</span>
+        <span className="text-text-secondary">{t(o.kind)}</span>
       </>
     ),
     sortValue: (o) => `${o.side} ${o.kind}`,
@@ -73,7 +74,7 @@ const COLUMNS: Column<HistoricalOrder>[] = [
     key: 'price',
     header: 'Price',
     align: 'end',
-    cell: (o) => o.price ?? 'market',
+    cell: (o) => o.price ?? t('market'),
     csv: (o) => o.price ?? 'market',
   },
   {

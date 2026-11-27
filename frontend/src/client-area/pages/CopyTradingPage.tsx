@@ -2,9 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Copy, ShieldAlert, Users } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
-import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/primitives';
+import { Button, Field, Input } from '@/components/ui/primitives';
 import type { CopyAccount, CopyLink, CopyStrategy, CopyTradingView } from '../api';
 import {
+  formatDate,
   formatDateTime,
   formatMoney,
   formatSignedMoney,
@@ -19,7 +20,9 @@ import { errorMessage, errorReference } from '../components/format';
 import {
   Card,
   ErrorNotice,
+  ErrorState,
   KindBadge,
+  LoadingState,
   Notice,
   PageHeader,
   Row,
@@ -37,6 +40,7 @@ import {
   sparkline,
   stopReasonText,
 } from '../components/copy-trading';
+import { t } from '../i18n';
 
 /**
  * Copy trading. Browse the strategies other clients offer and copy one onto
@@ -64,7 +68,10 @@ export default function CopyTradingPage() {
           onChange={setTab}
           options={[
             { value: 'discover', label: 'Strategies' },
-            { value: 'copying', label: live > 0 ? `My copying (${live})` : 'My copying' },
+            {
+              value: 'copying',
+              label: live > 0 ? t('My copying ({n})', { n: live }) : 'My copying',
+            },
             { value: 'offer', label: 'Offer a strategy' },
           ]}
         />
@@ -112,7 +119,7 @@ function Discover({ view }: { view: CopyTradingView }) {
       />
       {shown.length === 0 ? (
         <Card className="p-8 text-center text-sm text-text-secondary">
-          No strategies are offered here yet.
+          {t('No strategies are offered here yet.')}
         </Card>
       ) : (
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -122,7 +129,7 @@ function Discover({ view }: { view: CopyTradingView }) {
                 strategy={s}
                 action={
                   s.mine ? (
-                    <span className="text-sm text-text-muted">Your strategy</span>
+                    <span className="text-sm text-text-muted">{t('Your strategy')}</span>
                   ) : (
                     <Button
                       type="button"
@@ -131,7 +138,7 @@ function Discover({ view }: { view: CopyTradingView }) {
                       onClick={() => setFollowing(s)}
                     >
                       <Copy className="h-4 w-4" aria-hidden />
-                      Copy
+                      {t('Copy')}
                     </Button>
                   )
                 }
@@ -147,15 +154,6 @@ function Discover({ view }: { view: CopyTradingView }) {
   );
 }
 
-const dateOnly = (iso: string | null | undefined) =>
-  iso
-    ? new Intl.DateTimeFormat(undefined, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-      }).format(new Date(iso))
-    : '—';
-
 function StrategyCard({
   strategy: s,
   action,
@@ -165,14 +163,17 @@ function StrategyCard({
   action?: React.ReactNode;
   extra?: React.ReactNode;
 }) {
-  const followers = `${s.followers} ${s.followers === 1 ? 'follower' : 'followers'}`;
+  const followers =
+    s.followers === 1
+      ? t('{n} follower', { n: s.followers })
+      : t('{n} followers', { n: s.followers });
   return (
     <Card as="article" className="flex w-full flex-col p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate font-semibold">{s.name}</h3>
           <p className="text-xs text-text-muted">
-            Since {dateOnly(s.since)} · {followers}
+            {t('Since {date}', { date: formatDate(s.since) })} · {followers}
           </p>
         </div>
         <span className="flex shrink-0 items-center gap-2">
@@ -181,14 +182,14 @@ function StrategyCard({
         </span>
       </div>
       {s.description && (
-        <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-text-secondary">
+        <p dir="auto" className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-text-secondary">
           {s.description}
         </p>
       )}
       <div className="mt-4 flex items-end justify-between gap-4">
         <Stat
           label="Return"
-          value={s.trades > 0 ? formatPercent(s.return, true) : '—'}
+          value={s.trades > 0 ? <span dir="ltr">{formatPercent(s.return, true)}</span> : '—'}
           tone={
             s.trades === 0
               ? 'muted'
@@ -199,9 +200,11 @@ function StrategyCard({
                   : undefined
           }
           hint={
-            s.trades > 0
-              ? `${s.trades} closed ${s.trades === 1 ? 'trade' : 'trades'}`
-              : 'No closed trades yet'
+            s.trades === 1
+              ? t('{n} closed trade', { n: s.trades })
+              : s.trades > 0
+                ? t('{n} closed trades', { n: s.trades })
+                : 'No closed trades yet'
           }
         />
         <Sparkline values={s.growth} />
@@ -211,7 +214,7 @@ function StrategyCard({
         <Figure label="Win rate" value={s.trades > 0 ? formatPercent(s.winRate) : '—'} />
         <Figure
           label="Minimum"
-          value={s.minFollow > 0 ? formatMoney(s.minFollow, s.currency, 0) : 'None'}
+          value={s.minFollow > 0 ? formatMoney(s.minFollow, s.currency, 0) : t('None')}
         />
       </dl>
       {extra}
@@ -223,7 +226,7 @@ function StrategyCard({
 function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-text-muted">{label}</dt>
+      <dt className="text-xs text-text-muted">{t(label)}</dt>
       <dd className="truncate font-medium tabular-nums">{value}</dd>
     </div>
   );
@@ -241,7 +244,8 @@ function Sparkline({ values }: { values: readonly number[] }) {
   const g = sparkline(values, SPARK_W, SPARK_H);
   if (!g) return null;
   return (
-    <div className="relative h-10 w-32 shrink-0" aria-hidden>
+    // A drawing: time runs left to right in every language, so it is never mirrored.
+    <div className="relative h-10 w-32 shrink-0" dir="ltr" aria-hidden>
       <svg
         viewBox={`0 0 ${SPARK_W} ${SPARK_H}`}
         preserveAspectRatio="none"
@@ -313,14 +317,13 @@ function FollowDialog({
       }),
     onSuccess: () => void queryClient.invalidateQueries({ queryKey: paKeys.copyTrading }),
   });
-  const kindWord = strategy.kind === 'demo' ? 'demo' : 'live';
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     follow.mutate();
   };
   return (
     <Modal
-      title={`Copy ${strategy.name}`}
+      title={t('Copy {name}', { name: strategy.name })}
       titleId="copy-follow-title"
       onClose={onClose}
       className="max-w-lg"
@@ -328,38 +331,44 @@ function FollowDialog({
       {follow.isSuccess ? (
         <>
           <Notice tone="success" className="mt-3">
-            Account {follow.data.login} now copies {strategy.name}. New trades the provider opens
-            appear on it automatically; see them under My copying.
+            {t(
+              'Account {login} now copies {name}. New trades the provider opens appear on it automatically; see them under My copying.',
+              { login: follow.data.login, name: strategy.name },
+            )}
           </Notice>
           <div className="mt-4 flex justify-end">
             <Button type="button" variant="primary" size="md" onClick={onClose}>
-              Done
+              {t('Done')}
             </Button>
           </div>
         </>
       ) : eligible.length === 0 ? (
-        <NoAccount kindWord={kindWord} onClose={onClose} />
+        <NoAccount kind={strategy.kind} onClose={onClose} />
       ) : (
         <form onSubmit={onSubmit} className="mt-3 space-y-4">
           <Field
-            label="Copy onto account"
+            label={t('Copy onto account')}
             htmlFor="copy-account"
             hint={
               strategy.minFollow > 0
-                ? `This strategy needs at least ${formatMoney(strategy.minFollow, strategy.currency, 0)} of equity.`
-                : `One of your ${kindWord} accounts that is not copying or offering a strategy.`
+                ? t('This strategy needs at least {amount} of equity.', {
+                    amount: formatMoney(strategy.minFollow, strategy.currency, 0),
+                  })
+                : strategy.kind === 'demo'
+                  ? t('One of your demo accounts that is not copying or offering a strategy.')
+                  : t('One of your live accounts that is not copying or offering a strategy.')
             }
           >
             <Select id="copy-account" value={login} onChange={(e) => setLogin(e.target.value)}>
               {eligible.map((a) => (
                 <option key={a.login} value={a.login}>
-                  {a.kindLabel} {a.login} · {formatMoney(a.equity, a.currency)}
+                  {t(a.kindLabel)} {a.login} · {formatMoney(a.equity, a.currency)}
                 </option>
               ))}
             </Select>
           </Field>
           <div className="space-y-2">
-            <span className="block text-xs text-text-secondary">Trade size</span>
+            <span className="block text-xs text-text-secondary">{t('Trade size')}</span>
             <Segmented<'proportional' | 'fixed'>
               label="Trade size"
               value={mode}
@@ -371,9 +380,11 @@ function FollowDialog({
             />
             {mode === 'proportional' ? (
               <Field
-                label="Multiplier"
+                label={t('Multiplier')}
                 htmlFor="copy-multiplier"
-                hint="Each trade is the provider's size × your equity ÷ theirs × this, rounded down to 0.1 lot. 1 copies at the same scale."
+                hint={t(
+                  "Each trade is the provider's size × your equity ÷ theirs × this, rounded down to 0.1 lot. 1 copies at the same scale.",
+                )}
               >
                 <Input
                   id="copy-multiplier"
@@ -390,9 +401,12 @@ function FollowDialog({
               </Field>
             ) : (
               <Field
-                label="Lots each trade"
+                label={t('Lots each trade')}
                 htmlFor="copy-lots"
-                hint={`${limits.lotsMin} to ${limits.lotsMax} lots, in steps of 0.1.`}
+                hint={t('{min} to {max} lots, in steps of 0.1.', {
+                  min: limits.lotsMin,
+                  max: limits.lotsMax,
+                })}
               >
                 <Input
                   id="copy-lots"
@@ -410,12 +424,20 @@ function FollowDialog({
             )}
           </div>
           <Field
-            label="Loss limit, % of equity (optional)"
+            label={t('Loss limit, % of equity (optional)')}
             htmlFor="copy-limit"
             hint={
               limit.trim() !== '' && account && Number.isFinite(limitPercent) && limitPercent > 0
-                ? `Copying stops and its trades are closed once they have lost ${formatMoney(lossLimitAmount(limitPercent, account.equity), account.currency)}.`
-                : `${limits.drawdownMin}% to ${limits.drawdownMax}% of the account's equity now. Leave empty for no limit.`
+                ? t('Copying stops and its trades are closed once they have lost {amount}.', {
+                    amount: formatMoney(
+                      lossLimitAmount(limitPercent, account.equity),
+                      account.currency,
+                    ),
+                  })
+                : t("{min}% to {max}% of the account's equity now. Leave empty for no limit.", {
+                    min: limits.drawdownMin,
+                    max: limits.drawdownMax,
+                  })
             }
           >
             <Input
@@ -425,7 +447,7 @@ function FollowDialog({
               min={limits.drawdownMin}
               max={limits.drawdownMax}
               step={1}
-              placeholder="No limit"
+              placeholder={t('No limit')}
               value={limit}
               onChange={(e) => setLimit(e.target.value)}
               className="h-9 text-sm"
@@ -439,14 +461,16 @@ function FollowDialog({
               className="mt-0.5"
             />
             <span>
-              I understand that trades will open and close on account {login || '—'} without asking
-              me, that I can lose money, and that past results do not promise future ones.
+              {t(
+                'I understand that trades will open and close on account {login} without asking me, that I can lose money, and that past results do not promise future ones.',
+                { login: login || '—' },
+              )}
             </span>
           </label>
           {follow.isError && <ErrorNotice error={follow.error} />}
           <div className="flex justify-end gap-2">
             <Button type="button" size="md" onClick={onClose}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               type="submit"
@@ -455,7 +479,7 @@ function FollowDialog({
               loading={follow.isPending}
               disabled={!accepted || !login}
             >
-              Start copying
+              {t('Start copying')}
             </Button>
           </div>
         </form>
@@ -464,16 +488,18 @@ function FollowDialog({
   );
 }
 
-function NoAccount({ kindWord, onClose }: { kindWord: string; onClose: () => void }) {
+function NoAccount({ kind, onClose }: { kind: CopyStrategy['kind']; onClose: () => void }) {
   const onClick = useLinkClick(ROUTES.accounts);
   return (
     <>
       <p className="mt-3 text-sm text-text-secondary">
-        You need a {kindWord} account that is not already copying or offering a strategy.
+        {kind === 'demo'
+          ? t('You need a demo account that is not already copying or offering a strategy.')
+          : t('You need a live account that is not already copying or offering a strategy.')}
       </p>
       <div className="mt-4 flex justify-end gap-2">
         <Button type="button" size="md" onClick={onClose}>
-          Close
+          {t('Close')}
         </Button>
         <a
           href={ROUTES.accounts}
@@ -483,7 +509,7 @@ function NoAccount({ kindWord, onClose }: { kindWord: string; onClose: () => voi
           }}
           className="inline-flex h-8 items-center rounded bg-[var(--brand-primary)] px-3 text-sm font-medium text-[var(--brand-primary-contrast)]"
         >
-          Open an account
+          {t('Open an account')}
         </a>
       </div>
     </>
@@ -499,9 +525,9 @@ function Copying({ view, onBrowse }: { view: CopyTradingView; onBrowse: () => vo
     <div className="space-y-6">
       {live.length === 0 ? (
         <Card className="p-8 text-center text-sm text-text-secondary">
-          <p>You are not copying a strategy.</p>
+          <p>{t('You are not copying a strategy.')}</p>
           <Button type="button" variant="primary" size="md" className="mt-3" onClick={onBrowse}>
-            Browse strategies
+            {t('Browse strategies')}
           </Button>
         </Card>
       ) : (
@@ -524,7 +550,9 @@ function Copying({ view, onBrowse }: { view: CopyTradingView; onBrowse: () => vo
               >
                 <span className="min-w-0">
                   <span className="font-medium">{l.strategyName}</span>{' '}
-                  <span className="text-text-muted">on account {l.login}</span>
+                  <span className="text-text-muted">
+                    {t('on account {login}', { login: l.login })}
+                  </span>
                 </span>
                 <span className="flex items-center gap-3 text-text-secondary">
                   <span>{stopReasonText(l.reason)}</span>
@@ -555,7 +583,9 @@ function LinkCard({ link }: { link: CopyLink }) {
       <div className="mb-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="truncate font-semibold">{link.strategyName}</h3>
-          <p className="text-xs text-text-muted">Since {formatDateTime(link.since)}</p>
+          <p className="text-xs text-text-muted">
+            {t('Since {date}', { date: formatDateTime(link.since) })}
+          </p>
         </div>
         <span className="flex shrink-0 items-center gap-2">
           <StatusPill status={link.status} />
@@ -564,9 +594,9 @@ function LinkCard({ link }: { link: CopyLink }) {
       </div>
       <Stat
         label="Copied trades so far"
-        value={formatSignedMoney(profit)}
+        value={<span dir="ltr">{formatSignedMoney(profit)}</span>}
         tone={profit > 0 ? 'positive' : profit < 0 ? 'negative' : 'muted'}
-        hint={`${link.openCopies} open now · closed and open together`}
+        hint={t('{n} open now · closed and open together', { n: link.openCopies })}
       />
       <div className="mt-4 space-y-2">
         <Row label="Account" value={link.login} />
@@ -576,23 +606,24 @@ function LinkCard({ link }: { link: CopyLink }) {
           value={
             link.maxDrawdown > 0
               ? `${link.maxDrawdown}% (${formatMoney(lossLimitAmount(link.maxDrawdown, link.startEquity))})`
-              : 'None'
+              : t('None')
           }
         />
       </div>
       {link.status === 'paused' && (
         <p className="mt-3 text-xs text-text-muted">
-          Paused: no new trades are copied. Trades already copied still close when the provider
-          closes them.
+          {t(
+            'Paused: no new trades are copied. Trades already copied still close when the provider closes them.',
+          )}
         </p>
       )}
       {pause.isError && <ErrorNotice error={pause.error} className="mt-3" />}
       <div className="mt-4 flex justify-end gap-2">
         <Button type="button" size="md" loading={pause.isPending} onClick={() => pause.mutate()}>
-          {link.status === 'active' ? 'Pause' : 'Resume'}
+          {link.status === 'active' ? t('Pause') : t('Resume')}
         </Button>
         <Button type="button" variant="danger" size="md" onClick={() => setStopping(true)}>
-          Stop copying
+          {t('Stop copying')}
         </Button>
       </div>
       {stopping && <StopDialog link={link} onClose={() => setStopping(false)} />}
@@ -614,7 +645,7 @@ function StopDialog({ link, onClose }: { link: CopyLink; onClose: () => void }) 
   });
   return (
     <Modal
-      title={`Stop copying ${link.strategyName}?`}
+      title={t('Stop copying {name}?', { name: link.strategyName })}
       titleId="copy-stop-title"
       onClose={onClose}
       className="max-w-md"
@@ -622,15 +653,22 @@ function StopDialog({ link, onClose }: { link: CopyLink; onClose: () => void }) 
       {stop.isSuccess ? (
         <>
           <Notice tone="success" className="mt-3">
-            Account {link.login} stopped copying.
+            {t('Account {login} stopped copying.', { login: link.login })}
             {close &&
-              ` ${stop.data.closed ?? 0} copied ${stop.data.closed === 1 ? 'trade was' : 'trades were'} closed.`}
+              ` ${
+                stop.data.closed === 1
+                  ? t('{n} copied trade was closed.', { n: stop.data.closed ?? 0 })
+                  : t('{n} copied trades were closed.', { n: stop.data.closed ?? 0 })
+              }`}
             {(stop.data.left ?? 0) > 0 &&
-              ` ${stop.data.left} could not be closed because their market is closed; close them yourself when it opens.`}
+              ` ${t(
+                '{n} could not be closed because their market is closed; close them yourself when it opens.',
+                { n: stop.data.left ?? 0 },
+              )}`}
           </Notice>
           <div className="mt-4 flex justify-end">
             <Button type="button" variant="primary" size="md" onClick={onClose}>
-              Done
+              {t('Done')}
             </Button>
           </div>
         </>
@@ -638,9 +676,17 @@ function StopDialog({ link, onClose }: { link: CopyLink; onClose: () => void }) 
         <>
           <fieldset className="mt-3 space-y-2 text-sm">
             <legend className="mb-1 text-text-secondary">
-              {link.openCopies > 0
-                ? `Account ${link.login} has ${link.openCopies} copied ${link.openCopies === 1 ? 'trade' : 'trades'} open.`
-                : 'No copied trades are open.'}
+              {link.openCopies === 1
+                ? t('Account {login} has {n} copied trade open.', {
+                    login: link.login,
+                    n: link.openCopies,
+                  })
+                : link.openCopies > 0
+                  ? t('Account {login} has {n} copied trades open.', {
+                      login: link.login,
+                      n: link.openCopies,
+                    })
+                  : t('No copied trades are open.')}
             </legend>
             <label className="flex items-start gap-2">
               <input
@@ -650,7 +696,7 @@ function StopDialog({ link, onClose }: { link: CopyLink; onClose: () => void }) 
                 onChange={() => setClose(false)}
                 className="mt-0.5"
               />
-              <span>Leave them open. They become your own trades to manage.</span>
+              <span>{t('Leave them open. They become your own trades to manage.')}</span>
             </label>
             <label className="flex items-start gap-2">
               <input
@@ -660,13 +706,13 @@ function StopDialog({ link, onClose }: { link: CopyLink; onClose: () => void }) 
                 onChange={() => setClose(true)}
                 className="mt-0.5"
               />
-              <span>Close them now at the market price.</span>
+              <span>{t('Close them now at the market price.')}</span>
             </label>
           </fieldset>
           {stop.isError && <ErrorNotice error={stop.error} className="mt-3" />}
           <div className="mt-4 flex justify-end gap-2">
             <Button type="button" size="md" onClick={onClose}>
-              Keep copying
+              {t('Keep copying')}
             </Button>
             <Button
               type="button"
@@ -675,7 +721,7 @@ function StopDialog({ link, onClose }: { link: CopyLink; onClose: () => void }) 
               loading={stop.isPending}
               onClick={() => stop.mutate()}
             >
-              Stop copying
+              {t('Stop copying')}
             </Button>
           </div>
         </>
@@ -692,7 +738,9 @@ function Offer({ view }: { view: CopyTradingView }) {
       <div className="min-w-0 space-y-4">
         <SectionTitle>Your strategies</SectionTitle>
         {view.mine.length === 0 ? (
-          <Card className="p-6 text-sm text-text-secondary">You do not offer a strategy yet.</Card>
+          <Card className="p-6 text-sm text-text-secondary">
+            {t('You do not offer a strategy yet.')}
+          </Card>
         ) : (
           <ul className="grid gap-4 lg:grid-cols-2">
             {view.mine.map((s) => (
@@ -723,7 +771,7 @@ function OwnStrategy({ strategy }: { strategy: CopyStrategy }) {
         action={
           strategy.status === 'active' ? (
             <Button type="button" variant="danger" size="md" onClick={() => setClosing(true)}>
-              End strategy
+              {t('End strategy')}
             </Button>
           ) : undefined
         }
@@ -751,20 +799,26 @@ function CloseStrategyDialog({
   });
   return (
     <Modal
-      title={`End ${strategy.name}?`}
+      title={t('End {name}?', { name: strategy.name })}
       titleId="copy-end-title"
       onClose={onClose}
       className="max-w-md"
     >
       <p className="mt-2 text-sm text-text-secondary">
-        It disappears from the list and its {strategy.followers}{' '}
-        {strategy.followers === 1 ? 'follower stops' : 'followers stop'} copying. Trades already
-        copied stay open on their accounts. Your own account and trades are not touched.
+        {strategy.followers === 1
+          ? t(
+              'It disappears from the list and its {n} follower stops copying. Trades already copied stay open on their accounts. Your own account and trades are not touched.',
+              { n: strategy.followers },
+            )
+          : t(
+              'It disappears from the list and its {n} followers stop copying. Trades already copied stay open on their accounts. Your own account and trades are not touched.',
+              { n: strategy.followers },
+            )}
       </p>
       {end.isError && <ErrorNotice error={end.error} className="mt-3" />}
       <div className="mt-4 flex justify-end gap-2">
         <Button type="button" size="md" onClick={onClose}>
-          Keep it
+          {t('Keep it')}
         </Button>
         <Button
           type="button"
@@ -773,7 +827,7 @@ function CloseStrategyDialog({
           loading={end.isPending}
           onClick={() => end.mutate()}
         >
-          End strategy
+          {t('End strategy')}
         </Button>
       </div>
     </Modal>
@@ -815,24 +869,27 @@ function OfferForm({ accounts, maxMinimum }: { accounts: CopyAccount[]; maxMinim
       className="h-fit space-y-4 p-5"
     >
       <div className="flex items-center gap-2">
-        <Users className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden />
-        <h2 className="font-semibold">Offer a strategy</h2>
+        <Users className="h-4 w-4 text-[var(--brand-text)]" aria-hidden />
+        <h2 className="font-semibold">{t('Offer a strategy')}</h2>
       </div>
       <p className="text-sm text-text-secondary">
-        Others copy the trades of the account you choose. They see the name, description and results
-        only: never your name, account number or balance. No fee is charged.
+        {t(
+          'Others copy the trades of the account you choose. They see the name, description and results only: never your name, account number or balance. No fee is charged.',
+        )}
       </p>
       {accounts.length === 0 ? (
         <Notice tone="info">Every account of yours already copies or offers a strategy.</Notice>
       ) : (
         <>
           <Field
-            label="Account"
+            label={t('Account')}
             htmlFor="offer-account"
             hint={
-              chosen
-                ? `A ${chosen.kindLabel.toLowerCase()} strategy: ${chosen.kindLabel.toLowerCase()} accounts can copy it.`
-                : undefined
+              !chosen
+                ? undefined
+                : chosen.kind === 'demo'
+                  ? t('A demo strategy: demo accounts can copy it.')
+                  : t('A live strategy: live accounts can copy it.')
             }
           >
             <Select
@@ -842,12 +899,12 @@ function OfferForm({ accounts, maxMinimum }: { accounts: CopyAccount[]; maxMinim
             >
               {accounts.map((a) => (
                 <option key={a.login} value={a.login}>
-                  {a.kindLabel} {a.login}
+                  {t(a.kindLabel)} {a.login}
                 </option>
               ))}
             </Select>
           </Field>
-          <Field label="Name" htmlFor="offer-name" hint="3 to 40 characters.">
+          <Field label={t('Name')} htmlFor="offer-name" hint={t('3 to 40 characters.')}>
             <Input
               id="offer-name"
               value={name}
@@ -859,9 +916,9 @@ function OfferForm({ accounts, maxMinimum }: { accounts: CopyAccount[]; maxMinim
             />
           </Field>
           <Field
-            label="Description (optional)"
+            label={t('Description (optional)')}
             htmlFor="offer-description"
-            hint="How you trade: markets, style, how long you hold."
+            hint={t('How you trade: markets, style, how long you hold.')}
           >
             <textarea
               id="offer-description"
@@ -872,7 +929,11 @@ function OfferForm({ accounts, maxMinimum }: { accounts: CopyAccount[]; maxMinim
               className={TEXTAREA}
             />
           </Field>
-          <Field label="Minimum equity to copy (USD)" htmlFor="offer-minimum" hint="0 for none.">
+          <Field
+            label={t('Minimum equity to copy (USD)')}
+            htmlFor="offer-minimum"
+            hint={t('0 for none.')}
+          >
             <Input
               id="offer-minimum"
               type="number"
@@ -887,10 +948,14 @@ function OfferForm({ accounts, maxMinimum }: { accounts: CopyAccount[]; maxMinim
           </Field>
           <p className="flex items-start gap-2 text-xs text-text-muted">
             <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-            Your followers&apos; money moves with your trades. Trade as you describe.
+            {t("Your followers' money moves with your trades. Trade as you describe.")}
           </p>
           {create.isError && <ErrorNotice error={create.error} />}
-          {create.isSuccess && <Notice tone="success">{create.data.name} is now offered.</Notice>}
+          {create.isSuccess && (
+            <Notice tone="success">
+              {t('{name} is now offered.', { name: create.data.name })}
+            </Notice>
+          )}
           <Button
             type="submit"
             variant="primary"
@@ -898,7 +963,7 @@ function OfferForm({ accounts, maxMinimum }: { accounts: CopyAccount[]; maxMinim
             loading={create.isPending}
             disabled={name.trim().length < 3}
           >
-            Offer strategy
+            {t('Offer strategy')}
           </Button>
         </>
       )}

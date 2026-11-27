@@ -3,6 +3,7 @@ import { Eye, FileText, Image as ImageIcon } from 'lucide-react';
 import { Button } from '@/components/ui/primitives';
 import type { KycDocument } from '../api';
 import { formatDateTime, useClientAreaApi } from '../hooks';
+import { t } from '../i18n';
 import { ErrorNotice } from './ui';
 import { formatFileSize, popupBlocked } from './document-file';
 
@@ -38,6 +39,7 @@ function useViewDocument() {
   });
 }
 
+/** English: translated where shown. */
 const REVIEW_LABEL: Record<string, string> = {
   pending: 'In review',
   approved: 'Approved',
@@ -57,21 +59,23 @@ export function DocumentList({
     <>
       <ul className="divide-y divide-[var(--border-default)] rounded border border-[var(--border-default)]">
         {documents.map((doc) => {
-          const Icon = doc.contentType === 'application/pdf' ? FileText : ImageIcon;
+          const pdf = doc.contentType === 'application/pdf';
+          const Icon = pdf ? FileText : ImageIcon;
+          const label = t(doc.label);
           return (
             <li key={doc.id} className="flex items-center gap-3 px-3 py-2 text-sm">
               <Icon className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden />
               <div className="min-w-0 flex-1">
-                <div className="font-medium">{doc.label}</div>
+                <div className="font-medium">{label}</div>
                 <div className="truncate text-xs text-text-muted">
-                  {doc.fileName || 'File'} · {formatFileSize(doc.size)} ·{' '}
+                  <bdi>{doc.fileName || t('File')}</bdi> · <bdi>{formatFileSize(doc.size)}</bdi> ·{' '}
                   {formatDateTime(doc.createdAt)}
                   {showReview && (
                     <>
                       {' · '}
                       {doc.review
-                        ? (REVIEW_LABEL[doc.review.status] ?? doc.review.status)
-                        : 'Not submitted'}
+                        ? t(REVIEW_LABEL[doc.review.status] ?? doc.review.status)
+                        : t('Not submitted')}
                     </>
                   )}
                 </div>
@@ -82,10 +86,12 @@ export function DocumentList({
                 size="sm"
                 onClick={() => view.mutate(doc)}
                 loading={view.isPending && view.variables?.id === doc.id}
-                aria-label={`${doc.contentType === 'application/pdf' ? 'Download' : 'View'} ${doc.label}`}
+                aria-label={
+                  pdf ? t('Download {name}', { name: label }) : t('View {name}', { name: label })
+                }
               >
                 <Eye className="h-3.5 w-3.5" aria-hidden />
-                {doc.contentType === 'application/pdf' ? 'Download' : 'View'}
+                {pdf ? t('Download') : t('View')}
               </Button>
             </li>
           );

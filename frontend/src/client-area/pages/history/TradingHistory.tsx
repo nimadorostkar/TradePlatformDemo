@@ -1,15 +1,16 @@
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useServices } from '@/app/providers/services';
-import { ErrorState, LoadingState } from '@/components/ui/primitives';
 import { cn } from '@/components/ui/cn';
 import type { Deal } from '@/domain/common/models';
 import { formatDateTime, formatMoney, formatSignedMoney } from '../../hooks';
 import { AccountPeriodBar } from '../../components/AccountPeriodBar';
 import { rangeFor, useAccountPeriod } from '../../components/use-account-period';
-import { Card, SectionTitle, Stat } from '../../components/ui';
+import { Card, ErrorState, LoadingState, SectionTitle, Stat } from '../../components/ui';
 import { errorMessage, errorReference } from '../../components/format';
 import { DataTable, type Column } from '../../components/DataTable';
+import { ltr } from '../../money';
+import { t } from '../../i18n';
 
 /**
  * Trading performance from the broker's own deals: closed-trade P/L, win
@@ -54,22 +55,24 @@ export function TradingHistory() {
               <Stat
                 label="Balance"
                 value={formatMoney(account.balance, currency)}
-                hint={`Equity ${formatMoney(account.equity, currency)}`}
+                hint={t('Equity {amount}', { amount: formatMoney(account.equity, currency) })}
               />
             </Card>
             <Card className="p-5">
               <Stat
                 label="Net P/L (closed)"
-                value={formatSignedMoney(stats.net, currency)}
+                value={<span dir="ltr">{formatSignedMoney(stats.net, currency)}</span>}
                 tone={stats.net > 0 ? 'positive' : stats.net < 0 ? 'negative' : undefined}
-                hint={`${stats.trades} closed trade${stats.trades === 1 ? '' : 's'}`}
+                hint={t(stats.trades === 1 ? '{n} closed trade' : '{n} closed trades', {
+                  n: stats.trades,
+                })}
               />
             </Card>
             <Card className="p-5">
               <Stat
                 label="Win rate"
                 value={stats.trades ? `${Math.round((stats.wins / stats.trades) * 100)}%` : '—'}
-                hint={`${stats.wins} won · ${stats.losses} lost`}
+                hint={t('{won} won · {lost} lost', { won: stats.wins, lost: stats.losses })}
               />
             </Card>
             <Card className="p-5">
@@ -82,7 +85,10 @@ export function TradingHistory() {
                       ? '∞'
                       : '—'
                 }
-                hint={`Best ${formatSignedMoney(stats.best, currency)} · worst ${formatSignedMoney(stats.worst, currency)}`}
+                hint={t('Best {best} · worst {worst}', {
+                  best: ltr(formatSignedMoney(stats.best, currency)),
+                  worst: ltr(formatSignedMoney(stats.worst, currency)),
+                })}
               />
             </Card>
           </div>
@@ -94,7 +100,7 @@ export function TradingHistory() {
                 <Sparkline points={stats.curve} />
               ) : (
                 <p className="text-sm text-text-secondary">
-                  Close at least two trades to draw the curve.
+                  {t('Close at least two trades to draw the curve.')}
                 </p>
               )}
             </Card>
@@ -159,7 +165,7 @@ function closedColumns(currency: string): Column<Deal>[] {
     {
       key: 'side',
       header: 'Side',
-      cell: (d) => <span className="capitalize">{d.side ?? '—'}</span>,
+      cell: (d) => <span className="capitalize">{d.side ? t(d.side) : '—'}</span>,
       sortValue: (d) => d.side ?? '',
       csv: (d) => d.side ?? '',
     },
@@ -186,6 +192,7 @@ function closedColumns(currency: string): Column<Deal>[] {
         const p = profit(d);
         return (
           <span
+            dir="ltr"
             className={cn(
               'font-medium',
               p > 0 && 'text-[var(--positive)]',
@@ -205,9 +212,11 @@ function closedColumns(currency: string): Column<Deal>[] {
 function Line({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-baseline gap-2">
-      <dt className="text-text-secondary">{label}</dt>
+      <dt className="text-text-secondary">{t(label)}</dt>
       <span className="flex-1 border-b border-dotted border-[var(--border-default)]" aria-hidden />
-      <dd className="font-medium tabular-nums">{value}</dd>
+      <dd dir="ltr" className="font-medium tabular-nums">
+        {value}
+      </dd>
     </div>
   );
 }
@@ -294,7 +303,7 @@ function Sparkline({ points }: { points: number[] }) {
       viewBox={`0 0 ${width} ${height}`}
       className="h-40 w-full"
       role="img"
-      aria-label={`Cumulative P/L ending at ${last.toFixed(2)}`}
+      aria-label={t('Cumulative P/L ending at {value}', { value: last.toFixed(2) })}
     >
       <line
         x1={pad}

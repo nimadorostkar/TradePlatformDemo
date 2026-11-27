@@ -4,6 +4,7 @@ import { cn } from '@/components/ui/cn';
 import type { PortalNotification } from '../api';
 import { formatDateTime, useMarkNotificationsRead, useNotificationSummary } from '../hooks';
 import { ROUTES, navigate, portalLink, useLinkClick } from '../router';
+import { t } from '../i18n';
 
 /** The bell in the top bar: the unread count and the latest few. */
 export function NotificationBell() {
@@ -40,13 +41,13 @@ export function NotificationBell() {
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
+        aria-label={unread > 0 ? t('Notifications, {n} unread', { n: unread }) : t('Notifications')}
         onClick={() => setOpen((o) => !o)}
         className="relative rounded p-2 text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
       >
         <Bell className="h-4 w-4" aria-hidden />
         {unread > 0 && (
-          <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--negative)] px-1 text-[10px] font-semibold leading-none text-white">
+          <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--negative-fill)] px-1 text-[10px] font-semibold leading-none text-white">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
@@ -54,25 +55,25 @@ export function NotificationBell() {
       {open && (
         <div
           role="dialog"
-          aria-label="Notifications"
-          className="absolute right-0 top-10 z-50 w-80 max-w-[calc(100vw-2rem)] rounded border border-[var(--border-strong)] bg-[var(--surface-overlay)] shadow-[var(--shadow-panel)]"
+          aria-label={t('Notifications')}
+          className="absolute end-0 top-10 z-50 w-80 max-w-[calc(100vw-2rem)] rounded border border-[var(--border-strong)] bg-[var(--surface-overlay)] shadow-[var(--shadow-panel)]"
         >
           <div className="flex items-center justify-between border-b border-[var(--border-default)] px-3 py-2">
-            <span className="text-sm font-semibold">Notifications</span>
+            <span className="text-sm font-semibold">{t('Notifications')}</span>
             {unread > 0 && (
               <button
                 type="button"
                 onClick={() => markRead.mutate(null)}
                 className="text-xs text-text-secondary hover:text-text-primary hover:underline"
               >
-                Mark all read
+                {t('Mark all read')}
               </button>
             )}
           </div>
           {summary.isPending ? (
-            <p className="px-3 py-4 text-sm text-text-muted">Loading…</p>
+            <p className="px-3 py-4 text-sm text-text-muted">{t('Loading…')}</p>
           ) : !summary.data || summary.data.items.length === 0 ? (
-            <p className="px-3 py-4 text-sm text-text-muted">Nothing yet.</p>
+            <p className="px-3 py-4 text-sm text-text-muted">{t('Nothing yet.')}</p>
           ) : (
             <ul className="max-h-96 overflow-y-auto">
               {summary.data.items.map((n) => (
@@ -80,7 +81,7 @@ export function NotificationBell() {
                   <button
                     type="button"
                     onClick={() => follow(n)}
-                    className="flex w-full gap-2 px-3 py-2 text-left hover:bg-[var(--surface-raised)]"
+                    className="flex w-full gap-2 px-3 py-2 text-start hover:bg-[var(--surface-raised)]"
                   >
                     <span
                       className={cn(
@@ -90,12 +91,12 @@ export function NotificationBell() {
                       aria-hidden
                     />
                     <span className="min-w-0 flex-1">
-                      <span className={cn('block text-sm', !n.read && 'font-semibold')}>
+                      <span className={cn('block text-sm', !n.read && 'font-semibold')} dir="auto">
                         {n.title}
-                        {!n.read && <span className="sr-only"> (unread)</span>}
+                        {!n.read && <span className="sr-only"> {t('(unread)')}</span>}
                       </span>
                       {n.body && (
-                        <span className="line-clamp-2 block text-xs text-text-secondary">
+                        <span className="line-clamp-2 block text-xs text-text-secondary" dir="auto">
                           {n.body}
                         </span>
                       )}
@@ -114,9 +115,9 @@ export function NotificationBell() {
               setOpen(false);
               seeAll(event);
             }}
-            className="block border-t border-[var(--border-default)] px-3 py-2 text-center text-sm font-medium text-[var(--brand-primary)] hover:underline"
+            className="block border-t border-[var(--border-default)] px-3 py-2 text-center text-sm font-medium text-[var(--brand-text)] hover:underline"
           >
-            See all notifications
+            {t('See all notifications')}
           </a>
         </div>
       )}

@@ -1,4 +1,5 @@
 import { TradingError } from '@/domain/common/errors';
+import { t } from '../i18n';
 
 /**
  * Checks on a verification document before it is sent. The server decides
@@ -19,18 +20,20 @@ export function sniffDocument(head: Uint8Array): DocumentType | null {
   return null;
 }
 
-/** Why the file cannot be sent, or null when it can. */
+/** Why the file cannot be sent, in the client's language, or null when it can. */
 export function documentProblem(
   file: { size: number },
   type: DocumentType | null,
   pdfAllowed: boolean,
 ): string | null {
-  if (file.size === 0) return 'The file is empty.';
-  if (file.size > MAX_DOCUMENT_BYTES) return 'The file is larger than 10 MB.';
+  if (file.size === 0) return t('The file is empty.');
+  if (file.size > MAX_DOCUMENT_BYTES) return t('The file is larger than 10 MB.');
   if (type === null) {
-    return pdfAllowed ? 'Send a JPEG, PNG or PDF file.' : 'Send a JPEG or PNG photo.';
+    return pdfAllowed ? t('Send a JPEG, PNG or PDF file.') : t('Send a JPEG or PNG photo.');
   }
-  if (type === 'application/pdf' && !pdfAllowed) return 'This one must be a photo (JPEG or PNG).';
+  if (type === 'application/pdf' && !pdfAllowed) {
+    return t('This one must be a photo (JPEG or PNG).');
+  }
   return null;
 }
 
@@ -54,11 +57,17 @@ export function formatFileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** The error shown when the browser keeps a new tab from opening. */
-export function popupBlocked(what: string): TradingError {
+/**
+ * The error shown when the browser keeps a new tab from opening. The message
+ * stays English here; errorMessage() translates it where it is shown.
+ */
+export function popupBlocked(what: 'statement' | 'document'): TradingError {
   return new TradingError({
     kind: 'validation',
     code: 'popup_blocked',
-    message: `Allow pop-ups for this site to view the ${what}.`,
+    message:
+      what === 'statement'
+        ? 'Allow pop-ups for this site to view the statement.'
+        : 'Allow pop-ups for this site to view the document.',
   });
 }

@@ -1,9 +1,17 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy, Handshake } from 'lucide-react';
-import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/primitives';
+import { Button, Field, Input } from '@/components/ui/primitives';
 import type { Partner, PartnerRebate, PartnerView, ReferredClient } from '../api';
-import { formatDateTime, formatMoney, paKeys, useClientAreaApi, usePartners } from '../hooks';
+import {
+  formatDateTime,
+  formatMoney,
+  formatNumber,
+  paKeys,
+  useClientAreaApi,
+  usePartners,
+} from '../hooks';
+import { t } from '../i18n';
 import { ROUTES, useLinkClick } from '../router';
 import { DataTable, type Column } from '../components/DataTable';
 import { StatusPill } from '../components/status';
@@ -11,6 +19,8 @@ import { errorMessage, errorReference } from '../components/format';
 import {
   Card,
   ErrorNotice,
+  ErrorState,
+  LoadingState,
   Notice,
   PageHeader,
   Row,
@@ -57,9 +67,13 @@ function Programme({ view }: { view: PartnerView }) {
         {partner?.status === 'pending' && <Pending partner={partner} />}
         {partner?.status === 'rejected' && (
           <Notice tone="error">
-            <p className="font-medium">Your application was not approved.</p>
-            {partner.reason && <p className="mt-1">{partner.reason}</p>}
-            <p className="mt-1">You can apply again below.</p>
+            <p className="font-medium">{t('Your application was not approved.')}</p>
+            {partner.reason && (
+              <p dir="auto" className="mt-1">
+                {partner.reason}
+              </p>
+            )}
+            <p className="mt-1">{t('You can apply again below.')}</p>
           </Notice>
         )}
         {partner?.status !== 'pending' &&
@@ -75,19 +89,23 @@ function HowItWorks({ view }: { view: PartnerView }) {
   return (
     <Card className="h-fit p-5">
       <div className="mb-3 flex items-center gap-2">
-        <Handshake className="h-4 w-4 text-[var(--brand-primary)]" aria-hidden />
-        <h2 className="font-semibold">How it works</h2>
+        <Handshake className="h-4 w-4 text-[var(--brand-text)]" aria-hidden />
+        <h2 className="font-semibold">{t('How it works')}</h2>
       </div>
       <ol className="list-decimal space-y-2 ps-5 text-sm text-text-secondary">
-        <li>Apply below. The team reviews every application.</li>
-        <li>Once approved, share your referral link.</li>
-        <li>Clients who register through it are yours. The first link they use counts.</li>
+        <li>{t('Apply below. The team reviews every application.')}</li>
+        <li>{t('Once approved, share your referral link.')}</li>
+        <li>{t('Clients who register through it are yours. The first link they use counts.')}</li>
         <li>
-          You earn {formatMoney(rebatePerLot, currency)} for every lot they trade on a live account.
-          Demo trades do not count.
+          {t(
+            'You earn {amount} for every lot they trade on a live account. Demo trades do not count.',
+            { amount: formatMoney(rebatePerLot, currency) },
+          )}
         </li>
         <li>
-          Rebates are paid automatically once they reach {formatMoney(minimumPayout, currency)}.
+          {t('Rebates are paid automatically once they reach {amount}.', {
+            amount: formatMoney(minimumPayout, currency),
+          })}
         </li>
       </ol>
     </Card>
@@ -100,15 +118,16 @@ function VerifyFirst() {
     <Card className="p-5">
       <SectionTitle>Apply to become a partner</SectionTitle>
       <p className="text-sm text-text-secondary">
-        Partners must be fully verified: identity, address, and the questionnaire with your tax
-        details.
+        {t(
+          'Partners must be fully verified: identity, address, and the questionnaire with your tax details.',
+        )}
       </p>
       <a
         href={ROUTES.verification}
         onClick={onClick}
-        className="mt-3 inline-block text-sm font-medium text-[var(--brand-primary)] underline"
+        className="mt-3 inline-block text-sm font-medium text-[var(--brand-text)] underline"
       >
-        Complete verification
+        {t('Complete verification')}
       </a>
     </Card>
   );
@@ -123,10 +142,10 @@ function Pending({ partner }: { partner: Partner }) {
       </div>
       <div className="space-y-2">
         <Row label="Sent" value={formatDateTime(partner.appliedAt)} />
-        {partner.website && <Row label="Website" value={partner.website} />}
+        {partner.website && <Row label="Website" value={<bdi dir="ltr">{partner.website}</bdi>} />}
       </div>
       <p className="mt-3 text-sm text-text-secondary">
-        We will let you know the decision in your notifications.
+        {t('We will let you know the decision in your notifications.')}
       </p>
     </Card>
   );
@@ -158,9 +177,9 @@ function ApplyForm({ previous }: { previous: Partner | null }) {
     <Card as="form" onSubmit={onSubmit} className="space-y-4 p-5">
       <SectionTitle>Apply to become a partner</SectionTitle>
       <Field
-        label="Website or channel (optional)"
+        label={t('Website or channel (optional)')}
         htmlFor="ib-website"
-        hint="The full address, like https://example.com."
+        hint={t('The full address, like https://example.com.')}
       >
         <Input
           id="ib-website"
@@ -168,10 +187,11 @@ function ApplyForm({ previous }: { previous: Partner | null }) {
           value={website}
           onChange={(e) => setWebsite(e.target.value)}
           maxLength={200}
+          dir="ltr"
           className="h-9 text-sm"
         />
       </Field>
-      <Field label="How will you introduce clients?" htmlFor="ib-promotion">
+      <Field label={t('How will you introduce clients?')} htmlFor="ib-promotion">
         <textarea
           id="ib-promotion"
           value={promotion}
@@ -183,9 +203,9 @@ function ApplyForm({ previous }: { previous: Partner | null }) {
         />
       </Field>
       <Field
-        label="Who is your audience?"
+        label={t('Who is your audience?')}
         htmlFor="ib-audience"
-        hint="For example, where they live and how much they trade."
+        hint={t('For example, where they live and how much they trade.')}
       >
         <textarea
           id="ib-audience"
@@ -205,7 +225,7 @@ function ApplyForm({ previous }: { previous: Partner | null }) {
         loading={apply.isPending}
         disabled={!promotion.trim() || !audience.trim()}
       >
-        Send application
+        {t('Send application')}
       </Button>
     </Card>
   );
@@ -223,20 +243,19 @@ function PartnerDashboard({ view, partner }: { view: PartnerView; partner: Partn
             <Stat
               label="Referred clients"
               value={stats.referred}
-              hint={`${stats.trading} trading on a live account`}
+              hint={t('{n} trading on a live account', { n: stats.trading })}
             />
           </Card>
           <Card className="p-5">
-            <Stat
-              label="Lots traded"
-              value={stats.lots.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-            />
+            <Stat label="Lots traded" value={formatNumber(stats.lots)} />
           </Card>
           <Card className="p-5">
             <Stat
               label="Earned"
               value={formatMoney(stats.earned, currency)}
-              hint={`${formatMoney(view.programme.rebatePerLot, currency)} a lot`}
+              hint={t('{amount} a lot', {
+                amount: formatMoney(view.programme.rebatePerLot, currency),
+              })}
             />
           </Card>
           <Card className="p-5">
@@ -244,7 +263,10 @@ function PartnerDashboard({ view, partner }: { view: PartnerView; partner: Partn
               label="Waiting to be paid"
               value={formatMoney(stats.unpaid, currency)}
               tone={stats.unpaid > 0 ? undefined : 'muted'}
-              hint={`Paid from ${formatMoney(view.programme.minimumPayout, currency)}; ${formatMoney(stats.paid, currency)} paid so far`}
+              hint={t('Paid from {minimum}; {paid} paid so far', {
+                minimum: formatMoney(view.programme.minimumPayout, currency),
+                paid: formatMoney(stats.paid, currency),
+              })}
             />
           </Card>
         </div>
@@ -286,8 +308,8 @@ function ReferralLink({ partner }: { partner: Partner }) {
   const [copied, setCopied] = useState<'link' | 'code' | null>(null);
   useEffect(() => {
     if (!copied) return;
-    const t = window.setTimeout(() => setCopied(null), 1_500);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => setCopied(null), 1_500);
+    return () => window.clearTimeout(timer);
   }, [copied]);
   const copy = (what: 'link' | 'code', value: string) =>
     void navigator.clipboard?.writeText(value).then(() => setCopied(what));
@@ -300,7 +322,10 @@ function ReferralLink({ partner }: { partner: Partner }) {
         <StatusPill status="active" label="Approved partner" />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded border border-[var(--border-default)] bg-[var(--background-primary)] px-3 py-2 text-sm">
+        <code
+          dir="ltr"
+          className="min-w-0 flex-1 truncate rounded border border-[var(--border-default)] bg-[var(--background-primary)] px-3 py-2 text-sm"
+        >
           {link}
         </code>
         <Button type="button" size="md" onClick={() => copy('link', link)}>
@@ -309,21 +334,32 @@ function ReferralLink({ partner }: { partner: Partner }) {
           ) : (
             <Copy className="h-4 w-4" aria-hidden />
           )}
-          {copied === 'link' ? 'Copied' : 'Copy link'}
+          {copied === 'link' ? t('Copied') : t('Copy link')}
         </Button>
       </div>
       <p className="mt-3 text-sm text-text-secondary">
-        Your code is{' '}
-        <button
-          type="button"
-          onClick={() => copy('code', code)}
-          className="font-mono font-semibold text-text-primary underline decoration-dotted"
-          aria-label={copied === 'code' ? 'Code copied' : `Copy code ${code}`}
-        >
-          {code}
-        </button>
-        {copied === 'code' ? ' (copied)' : ''}. A client who registers within 30 days of opening
-        your link is yours.
+        {fill(
+          copied === 'code'
+            ? t(
+                'Your code is {code} (copied). A client who registers within 30 days of opening your link is yours.',
+              )
+            : t(
+                'Your code is {code}. A client who registers within 30 days of opening your link is yours.',
+              ),
+          {
+            code: (
+              <button
+                type="button"
+                dir="ltr"
+                onClick={() => copy('code', code)}
+                className="font-mono font-semibold text-text-primary underline decoration-dotted"
+                aria-label={copied === 'code' ? t('Code copied') : t('Copy code {code}', { code })}
+              >
+                {code}
+              </button>
+            ),
+          },
+        )}
       </p>
     </Card>
   );
@@ -355,7 +391,7 @@ function Payout({
     >
       <SectionTitle>Where rebates are paid</SectionTitle>
       <label className="block text-sm">
-        <span className="mb-1 block text-xs text-text-secondary">Pay my rebates to</span>
+        <span className="mb-1 block text-xs text-text-secondary">{t('Pay my rebates to')}</span>
         <Select
           value={payout}
           onChange={(e) => {
@@ -365,26 +401,55 @@ function Payout({
         >
           {options.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {payoutOptionLabel(o)}
             </option>
           ))}
         </Select>
       </label>
       <p className="text-xs text-text-muted">
-        Only your wallet or your own live accounts. Changing this asks you to confirm it is you.
+        {t(
+          'Only your wallet or your own live accounts. Changing this asks you to confirm it is you.',
+        )}
       </p>
       {save.isError && <ErrorNotice error={save.error} />}
-      {save.isSuccess && (
-        <Notice tone="success">Saved. New rebates go to your {save.data.payoutLabel}.</Notice>
-      )}
+      {save.isSuccess && <Notice tone="success">{savedText(save.data)}</Notice>}
       <Button type="submit" size="md" loading={save.isPending} disabled={payout === partner.payout}>
-        Save
+        {t('Save')}
       </Button>
     </Card>
   );
 }
 
-const lotsText = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+/** A payout choice in words: the wallet, or a live account by number. */
+function payoutOptionLabel(option: { value: string; label: string }): string {
+  if (option.value === 'wallet') return t('Wallet');
+  const login = loginOf(option.value);
+  return login ? t('Live account {login}', { login }) : option.label;
+}
+
+function savedText(partner: Pick<Partner, 'payout' | 'payoutLabel'>): string {
+  if (partner.payout === 'wallet') return t('Saved. New rebates go to your wallet.');
+  const login = loginOf(partner.payout);
+  return login
+    ? t('Saved. New rebates go to your account {login}.', { login })
+    : t('Saved. New rebates go to your {payout}.', { payout: partner.payoutLabel });
+}
+
+/** The account number in a payout reference like 'login:123456'. */
+function loginOf(payout: string): string | null {
+  return payout.startsWith('login:') ? payout.slice('login:'.length) : null;
+}
+
+/** A translated sentence with nodes in place of its {slots}. */
+function fill(text: string, slots: Record<string, ReactNode>): ReactNode[] {
+  return text
+    .split(/\{(\w+)\}/)
+    .map((part, i) =>
+      i % 2 === 1 ? <Fragment key={i}>{slots[part] ?? `{${part}}`}</Fragment> : part,
+    );
+}
+
+const lotsText = (n: number) => formatNumber(n);
 
 const REFERRAL_COLUMNS: Column<ReferredClient>[] = [
   {
@@ -393,7 +458,9 @@ const REFERRAL_COLUMNS: Column<ReferredClient>[] = [
     cell: (r) => (
       <span>
         <span className="font-medium">{r.client}</span>{' '}
-        <span className="text-text-muted">{r.email}</span>
+        <bdi dir="ltr" className="text-text-muted">
+          {r.email}
+        </bdi>
       </span>
     ),
     csv: (r) => `${r.client} ${r.email}`,
@@ -447,7 +514,7 @@ const REBATE_COLUMNS: Column<PartnerRebate>[] = [
   {
     key: 'trade',
     header: 'Trade',
-    cell: (r) => `${r.symbol} · ${lotsText(r.lots)} lot`,
+    cell: (r) => t('{symbol} · {lots} lot', { symbol: r.symbol, lots: lotsText(r.lots) }),
     csv: (r) => `${r.symbol} ${r.lots}`,
   },
   {
@@ -465,7 +532,9 @@ const REBATE_COLUMNS: Column<PartnerRebate>[] = [
       r.status === 'paid' ? (
         <span className="inline-flex items-center gap-2">
           <StatusPill status="completed" label="Paid" />
-          <span className="font-mono text-2xs text-text-muted">{r.reference}</span>
+          <bdi dir="ltr" className="font-mono text-2xs text-text-muted">
+            {r.reference}
+          </bdi>
         </span>
       ) : (
         <StatusPill status="pending" label="Waiting" />

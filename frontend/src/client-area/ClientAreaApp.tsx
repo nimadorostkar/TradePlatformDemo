@@ -35,7 +35,7 @@ import { Toaster } from '@/components/ui/Toaster';
 import { StepUpHost } from './components/StepUpDialog';
 import { cn } from '@/components/ui/cn';
 import { BrandLogo } from '@/components/ui/BrandLogo';
-import { LoadingState } from '@/components/ui/primitives';
+import { LoadingState } from './components/ui';
 import { useBrand } from '@/app/providers/brand-provider';
 import { useServices } from '@/app/providers/services';
 import { useSessionStore } from '@/stores/session-store';
@@ -55,6 +55,12 @@ import {
 import { StatusBanner } from './components/status';
 import { NotificationBell } from './components/NotificationBell';
 import { formatMoney, totalBalance, useAccounts, useMe, useVerification } from './hooks';
+import { isRtl, setLanguage, t, useLocale, useTimeZone } from './i18n';
+import '@fontsource/vazirmatn/arabic-400.css';
+import '@fontsource/vazirmatn/arabic-500.css';
+import '@fontsource/vazirmatn/arabic-600.css';
+import '@fontsource/vazirmatn/arabic-700.css';
+import './i18n/fonts.css';
 
 /**
  * The client area: everything a trader manages outside the terminal —
@@ -179,6 +185,9 @@ export function ClientAreaApp() {
   const locationKey = useLocationKey();
   const mainRef = useRef<HTMLElement>(null);
   const accounts = useAccounts();
+  const me = useMe();
+  const locale = useLocale();
+  const zone = useTimeZone();
   const [theme] = useClientAreaTheme();
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -194,6 +203,26 @@ export function ClientAreaApp() {
     applyClientAreaTheme(theme);
   }, [theme]);
 
+  // Language and time zone follow the Profile (i18n/index.ts).
+  const language = me.data?.language;
+  const timezone = me.data?.timezone;
+  useEffect(() => {
+    if (language !== undefined) setLanguage(language, timezone);
+  }, [language, timezone]);
+
+  // Persian and Arabic read right to left; the terminal outside the client
+  // area gets the document back as it was.
+  useEffect(() => {
+    const html = document.documentElement;
+    const before = { lang: html.lang, dir: html.dir };
+    html.lang = locale;
+    html.dir = isRtl(locale) ? 'rtl' : 'ltr';
+    return () => {
+      html.lang = before.lang;
+      html.dir = before.dir;
+    };
+  }, [locale]);
+
   // /pa itself is not a page, and an earlier address is an alias: land on
   // the page it means without leaving a dead entry in the history.
   useEffect(() => {
@@ -206,6 +235,16 @@ export function ClientAreaApp() {
   useEffect(() => {
     mainRef.current?.scrollTo?.({ top: 0 });
   }, [locationKey]);
+
+  // The menu drawer on small screens closes with Escape, like a dialog.
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDrawerOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawerOpen]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -222,8 +261,23 @@ export function ClientAreaApp() {
     });
   };
 
+  // Every text is looked up when it renders: a new language or time zone
+  // renders the client area afresh.
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--background-primary)] text-text-primary">
+    <div
+      key={`${locale}:${zone ?? ''}`}
+      className="flex h-full min-h-0 flex-col bg-[var(--background-primary)] text-text-primary"
+    >
+      <a
+        href="#pa-main"
+        onClick={(event) => {
+          event.preventDefault();
+          mainRef.current?.focus();
+        }}
+        className="sr-only z-50 rounded bg-[var(--surface-raised)] px-3 py-2 text-sm font-medium focus:not-sr-only focus:fixed focus:start-3 focus:top-3"
+      >
+        {t('Skip to content')}
+      </a>
       <TopBar onMenu={() => setDrawerOpen(true)} />
       <div className="flex min-h-0 flex-1">
         <Sidebar
@@ -236,7 +290,7 @@ export function ClientAreaApp() {
           <div className="fixed inset-0 z-40 lg:hidden">
             <button
               type="button"
-              aria-label="Close menu"
+              aria-label={t('Close menu')}
               onClick={() => setDrawerOpen(false)}
               className="absolute inset-0 bg-black/40"
             />
@@ -249,11 +303,16 @@ export function ClientAreaApp() {
             />
           </div>
         )}
-        <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">
+        <main
+          ref={mainRef}
+          id="pa-main"
+          tabIndex={-1}
+          className="min-w-0 flex-1 overflow-y-auto focus:outline-none"
+        >
           <StatusBanner serviceError={accounts.error} />
           <VerificationBanner />
           <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-            <Suspense fallback={<LoadingState label="Loading…" />}>{pageFor(route)}</Suspense>
+            <Suspense fallback={<LoadingState label={t('Loading…')} />}>{pageFor(route)}</Suspense>
           </div>
         </main>
       </div>
@@ -285,7 +344,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
     <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--border-default)] bg-[var(--background-primary)] px-4 sm:px-6">
       <button
         type="button"
-        aria-label="Open menu"
+        aria-label={t('Open menu')}
         onClick={onMenu}
         className="rounded p-1.5 text-text-secondary hover:bg-[var(--surface-raised)] lg:hidden"
       >
@@ -302,12 +361,12 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
           <span className="text-base font-semibold">{brand.platformName}</span>
         )}
       </a>
-      <div className="ml-auto flex items-center gap-1 sm:gap-2">
+      <div className="ms-auto flex items-center gap-1 sm:gap-2">
         <a
           href={ROUTES.dashboard}
           onClick={useLinkClick(ROUTES.dashboard)}
           className="hidden items-center gap-2 rounded px-2 py-1 text-sm hover:bg-[var(--surface-raised)] sm:flex"
-          title="Total balance across real accounts"
+          title={t('Total balance across real accounts')}
         >
           <Wallet className="h-4 w-4 text-text-secondary" aria-hidden />
           <span className="font-semibold tabular-nums">{formatMoney(total)}</span>
@@ -316,7 +375,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         <button
           type="button"
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+          aria-label={t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')}
           className="rounded p-2 text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
         >
           {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -325,7 +384,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
           href={terminalUrl(activeLogin)}
           className="hidden items-center gap-1.5 rounded bg-[var(--brand-primary)] px-3 py-1.5 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110 sm:flex"
         >
-          Trade
+          {t('Trade')}
           <ExternalLink className="h-3.5 w-3.5" aria-hidden />
         </a>
         <div className="relative" onMouseDown={(event) => event.stopPropagation()}>
@@ -333,7 +392,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
             type="button"
             aria-haspopup="menu"
             aria-expanded={menuOpen}
-            aria-label="Account menu"
+            aria-label={t('Account menu')}
             onClick={() => setMenuOpen((open) => !open)}
             className="flex items-center gap-1 rounded p-1.5 text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
           >
@@ -343,25 +402,25 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
           {menuOpen && (
             <div
               role="menu"
-              className="absolute right-0 top-10 z-50 w-64 rounded border border-[var(--border-strong)] bg-[var(--surface-overlay)] p-1 shadow-[var(--shadow-panel)]"
+              className="absolute end-0 top-10 z-50 w-64 rounded border border-[var(--border-strong)] bg-[var(--surface-overlay)] p-1 shadow-[var(--shadow-panel)]"
             >
               <div className="px-3 py-2">
-                <div className="truncate text-sm font-medium">{me.data?.name || 'Trader'}</div>
+                <div className="truncate text-sm font-medium">{me.data?.name || t('Trader')}</div>
                 <div className="truncate text-2xs text-text-muted">{me.data?.email ?? ''}</div>
               </div>
               <div className="my-1 border-t border-[var(--border-default)]" />
               <MenuLink to={ROUTES.profile} icon={UserRound} onPick={() => setMenuOpen(false)}>
-                Profile
+                {t('Profile')}
               </MenuLink>
               <MenuLink to={ROUTES.security} icon={KeyRound} onPick={() => setMenuOpen(false)}>
-                Security
+                {t('Security')}
               </MenuLink>
               <MenuLink
                 to={ROUTES.verification}
                 icon={ShieldCheck}
                 onPick={() => setMenuOpen(false)}
               >
-                Verification
+                {t('Verification')}
               </MenuLink>
               <div className="my-1 border-t border-[var(--border-default)]" />
               <button
@@ -371,10 +430,10 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
                   services.auth.signOut();
                   useSessionStore.getState().reset();
                 }}
-                className="flex w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
+                className="flex w-full items-center gap-2 rounded px-3 py-1.5 text-start text-sm text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
               >
                 <LogOut className="h-4 w-4" aria-hidden />
-                Sign out
+                {t('Sign out')}
               </button>
             </div>
           )}
@@ -429,9 +488,9 @@ function Sidebar({
   const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
     <nav
-      aria-label="Client area"
+      aria-label={t('Client area')}
       className={cn(
-        'shrink-0 flex-col border-r border-[var(--border-default)] bg-[var(--background-primary)] transition-[width]',
+        'shrink-0 flex-col border-e border-[var(--border-default)] bg-[var(--background-primary)] transition-[width]',
         collapsed ? 'w-16' : 'w-64',
         className,
       )}
@@ -449,13 +508,16 @@ function Sidebar({
                   'flex w-full items-center gap-3 px-4 py-2 text-sm font-medium text-text-primary hover:bg-[var(--surface-raised)]',
                   collapsed && 'justify-center px-0',
                 )}
-                title={group.title}
+                title={t(group.title)}
               >
                 <group.icon className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden />
-                {!collapsed && <span className="flex-1 text-left">{group.title}</span>}
+                {!collapsed && <span className="flex-1 text-start">{t(group.title)}</span>}
                 {!collapsed && (
                   <ChevronDown
-                    className={cn('h-3.5 w-3.5 transition-transform', !isOpen && '-rotate-90')}
+                    className={cn(
+                      'h-3.5 w-3.5 transition-transform',
+                      !isOpen && '-rotate-90 rtl:rotate-90',
+                    )}
                     aria-hidden
                   />
                 )}
@@ -474,7 +536,7 @@ function Sidebar({
                       icon={item.icon}
                       badge={item.badge}
                     >
-                      {item.label}
+                      {t(item.label)}
                     </SidebarLink>
                   );
                 })}
@@ -486,15 +548,17 @@ function Sidebar({
         <button
           type="button"
           onClick={onToggleCollapsed}
-          aria-label={closeIcon ? 'Close menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={t(
+            closeIcon ? 'Close menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar',
+          )}
           className="flex w-full items-center justify-center rounded p-2 text-text-secondary hover:bg-[var(--surface-raised)]"
         >
           {closeIcon ? (
             <X className="h-4 w-4" />
           ) : collapsed ? (
-            <ChevronRight className="h-4 w-4" />
+            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
           ) : (
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
           )}
         </button>
       </div>
@@ -528,7 +592,7 @@ function SidebarLink({
       title={collapsed ? String(children) : undefined}
       className={cn(
         'mx-2 my-0.5 flex items-center gap-3 rounded px-3 py-2 text-sm',
-        collapsed ? 'justify-center px-0' : 'pl-11',
+        collapsed ? 'justify-center px-0' : 'ps-11',
         active
           ? 'bg-[var(--surface-raised)] font-medium text-text-primary ring-1 ring-[var(--border-strong)]'
           : 'text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary',
@@ -563,15 +627,16 @@ function VerificationBanner() {
   if (!data || data.verified || resolveRoute(pathname) === ROUTES.verification) return null;
   const next = data.steps.find((s) => s.status !== 'verified');
   const refused = next?.review?.status === 'rejected' || next?.review?.status === 'expired';
+  const step = next ? t(next.title) : t('Verification');
   const message = !data.profileComplete
-    ? 'Hello. Fill in your account details to make your first deposit'
+    ? t('Hello. Fill in your account details to make your first deposit')
     : next?.status === 'pending'
       ? data.autoReviewSeconds > 0
-        ? 'Your documents are being reviewed — here that takes under a minute'
-        : 'Your documents are being reviewed — we will let you know when it is done'
+        ? t('Your documents are being reviewed — here that takes under a minute')
+        : t('Your documents are being reviewed — we will let you know when it is done')
       : refused
-        ? `${next?.title ?? 'Verification'}: please send your documents again`
-        : `Next step: ${next?.title.toLowerCase() ?? 'verification'} to raise your deposit limit`;
+        ? t('{step}: please send your documents again', { step })
+        : t('Next step: {step} to raise your deposit limit', { step: step.toLowerCase() });
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-[rgba(var(--warning-rgb),0.35)] bg-[rgba(var(--warning-rgb),0.10)] px-4 py-3 sm:px-6 lg:px-10">
       <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-[rgba(var(--warning-rgb),0.6)] text-[var(--warning)]">
@@ -583,7 +648,7 @@ function VerificationBanner() {
         onClick={onVerification}
         className="rounded bg-[var(--brand-primary)] px-4 py-2 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
       >
-        {!data.profileComplete ? 'Complete' : 'Continue'}
+        {t(!data.profileComplete ? 'Complete' : 'Continue')}
       </a>
     </div>
   );

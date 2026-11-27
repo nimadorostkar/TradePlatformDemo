@@ -1,8 +1,20 @@
-import { forwardRef, type FormEvent, type ReactNode, type SelectHTMLAttributes } from 'react';
+import {
+  forwardRef,
+  type ComponentType,
+  type FormEvent,
+  type ReactNode,
+  type SelectHTMLAttributes,
+} from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
+import {
+  EmptyState as BaseEmptyState,
+  ErrorState as BaseErrorState,
+  LoadingState as BaseLoadingState,
+} from '@/components/ui/primitives';
 import type { ClientAccount } from '../api';
 import { accountLabel, errorMessage, errorReference } from './format';
+import { t, tNode } from '../i18n';
 
 /** Page-level building blocks shared by the client-area pages. */
 
@@ -18,8 +30,10 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 max-w-2xl text-sm text-text-secondary">{description}</p>}
+        <h1 className="text-2xl font-semibold tracking-tight">{t(title)}</h1>
+        {description && (
+          <p className="mt-1 max-w-2xl text-sm text-text-secondary">{tNode(description)}</p>
+        )}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
     </div>
@@ -62,7 +76,7 @@ export function Card({
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="mb-3 text-lg font-semibold">{children}</h2>;
+  return <h2 className="mb-3 text-lg font-semibold">{tNode(children)}</h2>;
 }
 
 export function Stat({
@@ -78,7 +92,7 @@ export function Stat({
 }) {
   return (
     <div>
-      <div className="text-xs text-text-secondary">{label}</div>
+      <div className="text-xs text-text-secondary">{t(label)}</div>
       <div
         className={cn(
           'mt-0.5 text-2xl font-semibold tabular-nums',
@@ -87,9 +101,9 @@ export function Stat({
           tone === 'muted' && 'text-text-muted',
         )}
       >
-        {value}
+        <bdi>{value}</bdi>
       </div>
-      {hint && <div className="mt-0.5 text-xs text-text-muted">{hint}</div>}
+      {hint && <div className="mt-0.5 text-xs text-text-muted">{tNode(hint)}</div>}
     </div>
   );
 }
@@ -129,11 +143,11 @@ export function AccountSelect({
   const options = accounts.filter((a) => a.login !== exclude);
   return (
     <Select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
-      {options.length === 0 && <option value="">{emptyLabel}</option>}
+      {options.length === 0 && <option value="">{t(emptyLabel)}</option>}
       {options.map((a) => (
         <option key={a.login} value={a.login}>
           {accountLabel(a)}
-          {a.kind === 'demo' ? ' (demo)' : ''}
+          {a.kind === 'demo' ? ` (${t('demo')})` : ''}
         </option>
       ))}
     </Select>
@@ -150,7 +164,7 @@ export function KindBadge({ kind }: { kind: 'real' | 'demo' }) {
           : 'bg-[rgba(var(--positive-rgb),0.15)] text-[var(--positive)]',
       )}
     >
-      {kind}
+      {t(kind)}
     </span>
   );
 }
@@ -193,7 +207,7 @@ export function Notice({
       )}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-      <div className="flex-1">{children}</div>
+      <div className="flex-1">{tNode(children)}</div>
     </div>
   );
 }
@@ -206,7 +220,7 @@ export function ErrorNotice({ error, className }: { error: unknown; className?: 
       {errorMessage(error)}
       {reference ? (
         <span className="mt-0.5 block font-mono text-[11px] opacity-80">
-          Reference: {reference}
+          {t('Reference: {reference}', { reference })}
         </span>
       ) : null}
     </Notice>
@@ -217,9 +231,11 @@ export function ErrorNotice({ error, className }: { error: unknown; className?: 
 export function Row({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="flex items-baseline gap-2 text-sm">
-      <span className="text-text-secondary">{label}</span>
+      <span className="text-text-secondary">{t(label)}</span>
       <span className="flex-1 border-b border-dotted border-[var(--border-default)]" aria-hidden />
-      <span className="font-medium tabular-nums">{value}</span>
+      <span className="font-medium tabular-nums">
+        <bdi>{value}</bdi>
+      </span>
     </div>
   );
 }
@@ -238,7 +254,7 @@ export function Segmented<T extends string>({
   return (
     <div
       role="group"
-      aria-label={label}
+      aria-label={t(label)}
       className="inline-flex rounded border border-[var(--border-default)] p-0.5"
     >
       {options.map((option) => (
@@ -254,9 +270,63 @@ export function Segmented<T extends string>({
               : 'text-text-secondary hover:text-text-primary',
           )}
         >
-          {option.label}
+          {t(option.label)}
         </button>
       ))}
     </div>
+  );
+}
+
+/*
+ * The loading, error and empty states in the client's language. The shared
+ * primitives are also used by the trading terminal, which is English only,
+ * so client-area pages import these instead.
+ */
+
+export function LoadingState({ label = 'Loading…' }: { label?: string }) {
+  return <BaseLoadingState label={t(label)} />;
+}
+
+export function ErrorState({
+  title = 'Something went wrong',
+  description,
+  reference,
+  onRetry,
+}: {
+  title?: string;
+  description?: string;
+  reference?: string | null;
+  onRetry?: () => void;
+}) {
+  return (
+    <BaseErrorState
+      title={t(title)}
+      description={description === undefined ? undefined : t(description)}
+      reference={reference}
+      onRetry={onRetry}
+      referenceLabel={t('Reference: {reference}')}
+      retryLabel={t('Try again')}
+    />
+  );
+}
+
+export function EmptyState({
+  title,
+  description,
+  action,
+  icon,
+}: {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+  icon?: ComponentType<{ className?: string }>;
+}) {
+  return (
+    <BaseEmptyState
+      title={t(title)}
+      description={description === undefined ? undefined : t(description)}
+      action={action}
+      icon={icon}
+    />
   );
 }

@@ -1,0 +1,14 @@
+/*
+ * Persian and Arabic text in Vazirmatn, served with the app (not from a
+ * font CDN). Only the Arabic-script subset is loaded; Latin letters and
+ * digits keep the app's own font.
+ */
+html:is(:lang(fa), :lang(ar)) :where(body, .font-sans) {
+  font-family:
+    'Vazirmatn',
+    'Inter',
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}

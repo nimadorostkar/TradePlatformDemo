@@ -6,8 +6,10 @@ import { cn } from '@/components/ui/cn';
 import { TradingError } from '@/domain/common/errors';
 import { getPasskey, PasskeyCancelled, passkeysSupported } from '@/integrations/webauthn';
 import { useClientAreaApi } from '../hooks';
+import { t } from '../i18n';
 import { settleStepUp, useStepUpStore, type StepUpChallenge, type StepUpMethod } from '../step-up';
 
+// English; translated where shown.
 const METHOD_LABEL: Record<StepUpMethod, string> = {
   totp: 'Authenticator app',
   passkey: 'Passkey',
@@ -31,6 +33,7 @@ export function StepUpDialog({ challenge }: { challenge: StepUpChallenge }) {
   const [method, setMethod] = useState<StepUpMethod>(methods[0] ?? 'password');
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
+  // English (or the server's words); translated where shown.
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const cancel = () => settleStepUp(null);
@@ -80,9 +83,14 @@ export function StepUpDialog({ challenge }: { challenge: StepUpChallenge }) {
       ).token;
     });
 
+  // The action label is the server's English; known ones are in the dictionary.
+  const [beforeAction, afterAction = ''] = t(
+    'You are about to: {action}. This needs a fresh confirmation, even though you are signed in.',
+  ).split('{action}');
+
   return (
     <Modal
-      title="Confirm it is you"
+      title={t('Confirm it is you')}
       titleId="step-up-title"
       onClose={cancel}
       className="max-w-sm"
@@ -90,18 +98,16 @@ export function StepUpDialog({ challenge }: { challenge: StepUpChallenge }) {
     >
       <form onSubmit={submit} className="mt-3 space-y-4">
         <div className="flex items-start gap-2 rounded border border-[var(--border-default)] bg-[var(--surface-raised)] px-3 py-2 text-sm">
-          <ShieldCheck
-            className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-primary)]"
-            aria-hidden
-          />
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand-text)]" aria-hidden />
           <p>
-            You are about to: <strong>{challenge.actionLabel}</strong>. This needs a fresh
-            confirmation, even though you are signed in.
+            {beforeAction}
+            <strong>{t(challenge.actionLabel)}</strong>
+            {afterAction}
           </p>
         </div>
 
         {methods.length > 1 && (
-          <div role="group" aria-label="How to confirm" className="flex flex-wrap gap-1">
+          <div role="group" aria-label={t('How to confirm')} className="flex flex-wrap gap-1">
             {methods.map((m) => (
               <button
                 key={m}
@@ -119,7 +125,7 @@ export function StepUpDialog({ challenge }: { challenge: StepUpChallenge }) {
                     : 'text-text-secondary hover:text-text-primary',
                 )}
               >
-                {METHOD_LABEL[m]}
+                {t(METHOD_LABEL[m])}
               </button>
             ))}
           </div>
@@ -135,11 +141,11 @@ export function StepUpDialog({ challenge }: { challenge: StepUpChallenge }) {
             onClick={withPasskey}
           >
             <KeyRound className="me-2 h-4 w-4" aria-hidden />
-            Use my passkey
+            {t('Use my passkey')}
           </Button>
         ) : (
           <Field
-            label={method === 'totp' ? 'Code from your authenticator app' : 'Your password'}
+            label={method === 'totp' ? t('Code from your authenticator app') : t('Your password')}
             htmlFor="step-up-value"
           >
             <Input
@@ -149,6 +155,7 @@ export function StepUpDialog({ challenge }: { challenge: StepUpChallenge }) {
               autoComplete={method === 'password' ? 'current-password' : 'one-time-code'}
               inputMode={method === 'totp' ? 'numeric' : undefined}
               maxLength={method === 'totp' ? 7 : 128}
+              dir={method === 'totp' ? 'ltr' : undefined}
               required
               value={value}
               onChange={(event) => setValue(event.target.value)}
@@ -159,13 +166,13 @@ export function StepUpDialog({ challenge }: { challenge: StepUpChallenge }) {
 
         {error && (
           <p role="alert" className="text-xs text-[var(--negative)]">
-            {error}
+            {t(error)}
           </p>
         )}
 
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="md" onClick={cancel}>
-            Cancel
+            {t('Cancel')}
           </Button>
           {method !== 'passkey' && (
             <Button
@@ -175,7 +182,7 @@ export function StepUpDialog({ challenge }: { challenge: StepUpChallenge }) {
               loading={busy}
               disabled={value.trim() === ''}
             >
-              Confirm
+              {t('Confirm')}
             </Button>
           )}
         </div>

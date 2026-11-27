@@ -10,7 +10,6 @@ import {
   Plus,
 } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
-import { ErrorState, LoadingState } from '@/components/ui/primitives';
 import { useBrand } from '@/app/providers/brand-provider';
 import type { ClientAccount, VerificationStep } from '../api';
 import {
@@ -23,11 +22,20 @@ import {
   useVerification,
   useWallet,
 } from '../hooks';
-import { financialRows } from '../money';
+import { financialRows, ltr } from '../money';
 import { ROUTES, terminalUrl, useLinkClick } from '../router';
-import { Card, KindBadge, PageHeader, SectionTitle, Stat } from '../components/ui';
+import {
+  Card,
+  ErrorState,
+  KindBadge,
+  LoadingState,
+  PageHeader,
+  SectionTitle,
+  Stat,
+} from '../components/ui';
 import { errorMessage, errorReference } from '../components/format';
 import { FreshnessBadge, StatusPill } from '../components/status';
+import { t } from '../i18n';
 
 /**
  * The first page after sign-in: what the client has (balances across live
@@ -42,7 +50,7 @@ export default function DashboardPage() {
   return (
     <>
       <PageHeader
-        title={firstName ? `Welcome back, ${firstName}` : 'Welcome back'}
+        title={firstName ? t('Welcome back, {name}', { name: firstName }) : 'Welcome back'}
         description="Your accounts and balances at a glance."
         actions={
           <FreshnessBadge
@@ -78,16 +86,16 @@ function QuickActions() {
   return (
     <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
       <Action to={ROUTES.deposit} icon={<ArrowDownToLine className="h-5 w-5" />} primary>
-        Deposit
+        {t('Deposit')}
       </Action>
       <Action to={ROUTES.withdrawal} icon={<ArrowUpFromLine className="h-5 w-5" />}>
-        Withdraw
+        {t('Withdraw')}
       </Action>
       <Action to={ROUTES.transfer} icon={<ArrowLeftRight className="h-5 w-5" />}>
-        Transfer
+        {t('Transfer')}
       </Action>
       <Action to={ROUTES.accounts} search="?open=1" icon={<Plus className="h-5 w-5" />}>
-        Open account
+        {t('Open account')}
       </Action>
     </div>
   );
@@ -140,7 +148,12 @@ function Summary({ accounts }: { accounts: readonly ClientAccount[] }) {
         <Stat
           label="Live funds"
           value={formatMoney(balance + (wallet.data?.total ?? 0))}
-          hint={`Wallet ${formatMoney(wallet.data?.total ?? 0)} · ${real.length} live account${real.length === 1 ? '' : 's'}`}
+          hint={t(
+            real.length === 1
+              ? 'Wallet {amount} · {n} live account'
+              : 'Wallet {amount} · {n} live accounts',
+            { amount: formatMoney(wallet.data?.total ?? 0), n: real.length },
+          )}
         />
       </Card>
       <Card className="p-5">
@@ -148,14 +161,16 @@ function Summary({ accounts }: { accounts: readonly ClientAccount[] }) {
           label="Live equity"
           value={formatMoney(equity)}
           tone={floating > 0 ? 'positive' : floating < 0 ? 'negative' : undefined}
-          hint={`Floating ${floating >= 0 ? '+' : '−'}${formatMoney(Math.abs(floating))}`}
+          hint={t('Floating {amount}', {
+            amount: ltr(`${floating >= 0 ? '+' : '−'}${formatMoney(Math.abs(floating))}`),
+          })}
         />
       </Card>
       <Card className="p-5">
         <Stat
           label="Open positions"
           value={String(positions)}
-          hint={`${sum(accounts, (a) => a.pendingOrders)} pending orders`}
+          hint={t('{n} pending orders', { n: sum(accounts, (a) => a.pendingOrders) })}
         />
       </Card>
       <Card className="p-5">
@@ -163,7 +178,9 @@ function Summary({ accounts }: { accounts: readonly ClientAccount[] }) {
           label="Demo balance"
           value={formatMoney(sum(demo, (a) => a.balance))}
           tone="muted"
-          hint={`${demo.length} demo account${demo.length === 1 ? '' : 's'}`}
+          hint={t(demo.length === 1 ? '{n} demo account' : '{n} demo accounts', {
+            n: demo.length,
+          })}
         />
       </Card>
     </div>
@@ -183,14 +200,14 @@ function AccountsPreview({ accounts }: { accounts: readonly ClientAccount[] }) {
         <a
           href={ROUTES.accounts}
           onClick={toAccounts}
-          className="text-sm text-[var(--brand-primary)] hover:underline"
+          className="text-sm text-[var(--brand-text)] hover:underline"
         >
-          All accounts
+          {t('All accounts')}
         </a>
       </div>
       {shown.length === 0 ? (
         <p className="text-sm text-text-secondary">
-          You have no trading accounts yet. Open one to start trading.
+          {t('You have no trading accounts yet. Open one to start trading.')}
         </p>
       ) : (
         <ul className="divide-y divide-[var(--border-default)]">
@@ -217,9 +234,12 @@ function AccountsPreview({ accounts }: { accounts: readonly ClientAccount[] }) {
                 <a
                   href={terminalUrl(a.login)}
                   className="inline-flex items-center gap-1 rounded border border-[var(--border-default)] px-3 py-1.5 text-sm hover:bg-[var(--surface-raised)]"
-                  aria-label={`Trade account ${a.login} in ${brand.brokerName} Trade`}
+                  aria-label={t('Trade account {login} in {product}', {
+                    login: a.login,
+                    product: `${brand.brokerName} Trade`,
+                  })}
                 >
-                  Trade
+                  {t('Trade')}
                   <ExternalLink className="h-3.5 w-3.5" aria-hidden />
                 </a>
               </li>
@@ -234,7 +254,7 @@ function AccountsPreview({ accounts }: { accounts: readonly ClientAccount[] }) {
 function Figure({ label, value }: { label: string; value: string }) {
   return (
     <div className="text-end">
-      <div className="text-2xs text-text-muted">{label}</div>
+      <div className="text-2xs text-text-muted">{t(label)}</div>
       <div className="text-sm font-medium tabular-nums">{value}</div>
     </div>
   );
@@ -254,28 +274,31 @@ function RecentActivity() {
         <a
           href={ROUTES.history}
           onClick={toHistory}
-          className="text-sm text-[var(--brand-primary)] hover:underline"
+          className="text-sm text-[var(--brand-text)] hover:underline"
         >
-          Full history
+          {t('Full history')}
         </a>
       </div>
       {loading && <LoadingState label="Loading…" />}
       {error && <p className="text-sm text-text-secondary">{errorMessage(error)}</p>}
       {!loading && !error && recent.length === 0 && (
-        <p className="text-sm text-text-secondary">No deposits, withdrawals or transfers yet.</p>
+        <p className="text-sm text-text-secondary">
+          {t('No deposits, withdrawals or transfers yet.')}
+        </p>
       )}
       {recent.length > 0 && (
         <ul className="divide-y divide-[var(--border-default)]">
           {recent.map((r) => (
             <li key={r.id} className="flex items-center gap-3 py-2.5 text-sm">
               <span className="flex-1">
-                <span className="font-medium">{r.title}</span>
+                <bdi className="font-medium">{r.title}</bdi>
                 <span className="block text-xs text-text-muted">
                   {formatDateTime(r.date)}
                   {r.status === 'pending' && r.stage ? ` · ${r.stage}` : ''}
                 </span>
               </span>
               <span
+                dir="ltr"
                 className={cn(
                   'font-medium tabular-nums',
                   r.direction === 'out' && 'text-[var(--negative)]',
@@ -306,7 +329,9 @@ function VerificationProgress() {
         <>
           <div className="mb-1 flex items-baseline justify-between text-sm">
             <span className="text-text-secondary">
-              {data.fullyVerified ? 'Fully verified' : `Level ${data.level} of 3`}
+              {data.fullyVerified
+                ? t('Fully verified')
+                : t('Level {level} of 3', { level: data.level })}
             </span>
             <span className="tabular-nums text-text-muted">
               {data.stepsComplete}/{data.stepsTotal}
@@ -315,7 +340,7 @@ function VerificationProgress() {
           <div
             className="mb-4 h-2 overflow-hidden rounded-full bg-[var(--surface-raised)]"
             role="progressbar"
-            aria-label="Verification progress"
+            aria-label={t('Verification progress')}
             aria-valuemin={0}
             aria-valuemax={data.stepsTotal}
             aria-valuenow={data.stepsComplete}
@@ -332,14 +357,14 @@ function VerificationProgress() {
           </ul>
           <dl className="mt-4 space-y-1 border-t border-[var(--border-default)] pt-3 text-xs">
             <div className="flex justify-between">
-              <dt className="text-text-secondary">Deposit limit</dt>
+              <dt className="text-text-secondary">{t('Deposit limit')}</dt>
               <dd className="tabular-nums">
-                {data.depositLimit === null ? 'No limit' : formatMoney(data.depositLimit)}
+                {data.depositLimit === null ? t('No limit') : formatMoney(data.depositLimit)}
               </dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-text-secondary">Withdrawals</dt>
-              <dd>{data.withdrawalsEnabled ? 'Enabled' : 'After verification'}</dd>
+              <dt className="text-text-secondary">{t('Withdrawals')}</dt>
+              <dd>{data.withdrawalsEnabled ? t('Enabled') : t('After verification')}</dd>
             </div>
           </dl>
           {!data.verified && (
@@ -348,7 +373,7 @@ function VerificationProgress() {
               onClick={toVerification}
               className="mt-4 flex justify-center rounded bg-[var(--brand-primary)] px-4 py-2 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
             >
-              Continue verification
+              {t('Continue verification')}
             </a>
           )}
         </>
@@ -371,7 +396,7 @@ function StepLine({ step }: { step: VerificationStep }) {
         )}
         aria-hidden
       />
-      <span className="flex-1">{step.title}</span>
+      <span className="flex-1">{t(step.title)}</span>
       <StatusPill
         status={step.status === 'unverified' ? 'not_started' : step.status}
         label={step.status === 'unverified' ? 'To do' : undefined}

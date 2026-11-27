@@ -4,6 +4,7 @@ import { useServices } from '@/app/providers/services';
 import { env } from '@/app/config/env';
 import { ClientAreaApi, type AccountKind, type ClientAccount } from './api';
 import { requestStepUp } from './step-up';
+import { intlLocale, timeZone } from './i18n';
 
 /**
  * Data hooks for the client area. Everything is React Query keyed under
@@ -385,7 +386,7 @@ export function totalBalance(
 
 export function formatMoney(value: number | null | undefined, currency = 'USD', digits = 2) {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return `${new Intl.NumberFormat(undefined, {
+  return `${new Intl.NumberFormat(intlLocale(), {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(value)} ${currency}`;
@@ -400,11 +401,31 @@ export function formatDateTime(iso: string | number | null | undefined) {
   if (!iso) return '—';
   const date = typeof iso === 'number' ? new Date(iso) : new Date(iso);
   if (Number.isNaN(date.getTime())) return '—';
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(intlLocale(), {
     year: 'numeric',
     month: 'short',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: timeZone(),
   }).format(date);
+}
+
+/** A date without the time, in the Profile's language and time zone. */
+export function formatDate(iso: string | number | null | undefined) {
+  if (!iso) return '—';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat(intlLocale(), {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: timeZone(),
+  }).format(date);
+}
+
+/** A plain number (lots, points, counts) in the Profile's language. */
+export function formatNumber(value: number, maximumFractionDigits = 2) {
+  if (!Number.isFinite(value)) return '—';
+  return new Intl.NumberFormat(intlLocale(), { maximumFractionDigits }).format(value);
 }

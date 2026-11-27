@@ -69,6 +69,12 @@
   --brand-primary: rgb(var(--brand-primary-rgb));
   --brand-secondary: #fb94a7;
   --brand-primary-contrast: #ffffff;
+  /* Brand-coloured text (links, active tabs): the primary is too dark to read
+     on these surfaces (3.8:1), so text uses it lightened (5:1 or more). It
+     follows a broker's runtime colour. */
+  --brand-text: color-mix(in srgb, var(--brand-primary) 65%, #ffffff);
+  /* A red for small white text on it, such as an unread count (4.7:1). */
+  --negative-fill: rgb(195 31 43);
 
   --focus-ring: #ff7aa5;
 
@@ -93,10 +99,11 @@
      measured 4.22:1 on the app background and failed AA (HGH-04). */
   --text-muted: #5d6a7e;
 
-  /* Darkened against the light surface so P/L text still clears AA. */
-  --positive-rgb: 10 143 93;
+  /* Darkened against the light surface so P/L and status text clears AA
+     (4.5:1) on white and on its own 6–14 % tints. */
+  --positive-rgb: 8 116 75;
   --negative-rgb: 195 31 43;
-  --warning-rgb: 169 106 4;
+  --warning-rgb: 142 89 3;
   --info-rgb: 3 105 161;
 
   --positive: rgb(var(--positive-rgb));
@@ -115,6 +122,7 @@
   --brand-primary: rgb(var(--brand-primary-rgb));
   --brand-secondary: #e8457f;
   --brand-primary-contrast: #ffffff;
+  --brand-text: var(--brand-primary);
 
   --focus-ring: #db145c;
 

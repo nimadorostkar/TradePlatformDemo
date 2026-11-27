@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Lock } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
-import { Button, ErrorState, LoadingState } from '@/components/ui/primitives';
+import { Button } from '@/components/ui/primitives';
 import type { NotificationPreference, PortalNotification } from '../api';
 import {
   formatDateTime,
@@ -13,8 +13,18 @@ import {
   useNotificationPreferences,
 } from '../hooks';
 import { navigate, portalLink } from '../router';
-import { Card, ErrorNotice, Notice, PageHeader, SectionTitle, Select } from '../components/ui';
+import {
+  Card,
+  ErrorNotice,
+  ErrorState,
+  LoadingState,
+  Notice,
+  PageHeader,
+  SectionTitle,
+  Select,
+} from '../components/ui';
 import { errorMessage, errorReference } from '../components/format';
+import { t } from '../i18n';
 
 const CATEGORY_LABEL: Record<string, string> = {
   security: 'Security',
@@ -61,21 +71,21 @@ function NotificationList() {
     <section className="mb-8">
       <div className="mb-3 flex flex-wrap items-end gap-3">
         <label className="text-sm">
-          <span className="mb-1 block text-xs text-text-secondary">Show</span>
+          <span className="mb-1 block text-xs text-text-secondary">{t('Show')}</span>
           <Select value={category} onChange={(e) => setCategory(e.target.value)}>
-            <option value="">All categories</option>
+            <option value="">{t('All categories')}</option>
             {Object.entries(CATEGORY_LABEL).map(([id, label]) => (
               <option key={id} value={id}>
-                {label}
+                {t(label)}
               </option>
             ))}
           </Select>
         </label>
         <label className="flex h-9 items-center gap-2 text-sm">
           <input type="checkbox" checked={unread} onChange={(e) => setUnread(e.target.checked)} />
-          Unread only
+          {t('Unread only')}
         </label>
-        <div className="ml-auto">
+        <div className="ms-auto">
           <Button
             type="button"
             size="md"
@@ -83,7 +93,7 @@ function NotificationList() {
             loading={markRead.isPending && markRead.variables === null}
             onClick={() => markRead.mutate(null)}
           >
-            Mark all read{unreadTotal > 0 ? ` (${unreadTotal})` : ''}
+            {unreadTotal > 0 ? t('Mark all read ({n})', { n: unreadTotal }) : t('Mark all read')}
           </Button>
         </div>
       </div>
@@ -98,7 +108,7 @@ function NotificationList() {
         />
       ) : items.length === 0 ? (
         <Card className="p-6 text-center text-sm text-text-secondary">
-          {unread || category ? 'Nothing matches.' : 'No notifications yet.'}
+          {unread || category ? t('Nothing matches.') : t('No notifications yet.')}
         </Card>
       ) : (
         <Card className="divide-y divide-[var(--border-default)]">
@@ -113,21 +123,25 @@ function NotificationList() {
               />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
-                  <span className={cn('text-sm', !n.read && 'font-semibold')}>{n.title}</span>
-                  <span className="text-2xs uppercase tracking-wide text-text-muted">
-                    {CATEGORY_LABEL[n.category] ?? n.category}
+                  <span className={cn('text-sm', !n.read && 'font-semibold')} dir="auto">
+                    {n.title}
                   </span>
-                  {!n.read && <span className="sr-only">unread</span>}
+                  <span className="text-2xs uppercase tracking-wide text-text-muted">
+                    {t(CATEGORY_LABEL[n.category] ?? n.category)}
+                  </span>
+                  {!n.read && <span className="sr-only">{t('unread')}</span>}
                 </div>
                 {n.body && (
-                  <p className="mt-0.5 whitespace-pre-line text-sm text-text-secondary">{n.body}</p>
+                  <p className="mt-0.5 whitespace-pre-line text-sm text-text-secondary" dir="auto">
+                    {n.body}
+                  </p>
                 )}
                 <div className="mt-1 text-xs text-text-muted">{formatDateTime(n.createdAt)}</div>
               </div>
               <div className="flex shrink-0 gap-1">
                 {n.link && (
                   <Button type="button" size="sm" variant="ghost" onClick={() => follow(n)}>
-                    Open
+                    {t('Open')}
                   </Button>
                 )}
                 {!n.read && (
@@ -136,9 +150,9 @@ function NotificationList() {
                     size="sm"
                     variant="ghost"
                     onClick={() => markRead.mutate([n.id])}
-                    aria-label={`Mark “${n.title}” read`}
+                    aria-label={t('Mark read: {title}', { title: n.title })}
                   >
-                    Mark read
+                    {t('Mark read')}
                   </Button>
                 )}
               </div>
@@ -154,7 +168,7 @@ function NotificationList() {
             loading={list.isFetchingNextPage}
             onClick={() => void list.fetchNextPage()}
           >
-            Show older
+            {t('Show older')}
           </Button>
         </div>
       )}
@@ -192,7 +206,7 @@ function Preferences() {
 
   return (
     <section className="mb-8">
-      <SectionTitle>What you receive</SectionTitle>
+      <SectionTitle>{t('What you receive')}</SectionTitle>
       {prefs.isPending || draft === null ? (
         prefs.isError ? (
           <ErrorNotice error={prefs.error} />
@@ -203,29 +217,30 @@ function Preferences() {
         <Card className="p-5">
           {!prefs.data?.emailAvailable && (
             <Notice tone="info" className="mb-4">
-              Email is not set up on this server yet, so only in-app notifications are sent. Your
-              email choices are kept for when it is.
+              {t(
+                'Email is not set up on this server yet, so only in-app notifications are sent. Your email choices are kept for when it is.',
+              )}
             </Notice>
           )}
           <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-xs text-text-secondary">
-                <th className="pb-2 font-medium">Category</th>
-                <th className="w-20 pb-2 text-center font-medium">In app</th>
-                <th className="w-20 pb-2 text-center font-medium">Email</th>
+              <tr className="text-start text-xs text-text-secondary">
+                <th className="pb-2 text-start font-medium">{t('Category')}</th>
+                <th className="w-20 pb-2 text-center font-medium">{t('In app')}</th>
+                <th className="w-20 pb-2 text-center font-medium">{t('Email')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--border-default)]">
               {draft.map((row) => (
                 <tr key={row.id}>
-                  <td className="py-2.5 pr-3">
+                  <td className="py-2.5 pe-3">
                     <div className="flex items-center gap-1.5 font-medium">
-                      {row.label}
+                      {t(row.label)}
                       {row.locked && (
-                        <Lock className="h-3.5 w-3.5 text-text-muted" aria-label="Always on" />
+                        <Lock className="h-3.5 w-3.5 text-text-muted" aria-label={t('Always on')} />
                       )}
                     </div>
-                    <div className="text-xs text-text-secondary">{row.description}</div>
+                    <div className="text-xs text-text-secondary">{t(row.description)}</div>
                   </td>
                   <td className="text-center">
                     <input
@@ -234,7 +249,7 @@ function Preferences() {
                       checked={row.inApp}
                       disabled={row.locked}
                       onChange={(e) => set(row.id, 'inApp', e.target.checked)}
-                      aria-label={`${row.label} in the app`}
+                      aria-label={t('{label} in the app', { label: t(row.label) })}
                     />
                   </td>
                   <td className="text-center">
@@ -244,7 +259,7 @@ function Preferences() {
                       checked={row.email}
                       disabled={row.locked}
                       onChange={(e) => set(row.id, 'email', e.target.checked)}
-                      aria-label={`${row.label} by email`}
+                      aria-label={t('{label} by email', { label: t(row.label) })}
                     />
                   </td>
                 </tr>
@@ -254,7 +269,7 @@ function Preferences() {
           {save.isError && <ErrorNotice error={save.error} className="mt-3" />}
           {save.isSuccess && !changed && (
             <Notice tone="success" className="mt-3">
-              Saved.
+              {t('Saved.')}
             </Notice>
           )}
           <div className="mt-4 flex gap-2">
@@ -266,7 +281,7 @@ function Preferences() {
               loading={save.isPending}
               onClick={() => save.mutate(draft)}
             >
-              Save preferences
+              {t('Save preferences')}
             </Button>
             {changed && (
               <Button
@@ -274,7 +289,7 @@ function Preferences() {
                 size="md"
                 onClick={() => setDraft(prefs.data?.categories ?? null)}
               >
-                Undo changes
+                {t('Undo changes')}
               </Button>
             )}
           </div>

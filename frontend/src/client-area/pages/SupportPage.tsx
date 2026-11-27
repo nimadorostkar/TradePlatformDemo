@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Paperclip, Search, Star, X } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
-import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/primitives';
+import { Button, Field, Input } from '@/components/ui/primitives';
 import type { KycDocument, SupportConfig, SupportTicket, TicketDetail, TicketStatus } from '../api';
 import {
   formatDateTime,
@@ -13,11 +13,21 @@ import {
   useTickets,
 } from '../hooks';
 import { navigate, portalLink, useQueryState, useSearchParam } from '../router';
-import { Card, ErrorNotice, Notice, PageHeader, Segmented, Select } from '../components/ui';
+import {
+  Card,
+  ErrorNotice,
+  ErrorState,
+  LoadingState,
+  Notice,
+  PageHeader,
+  Segmented,
+  Select,
+} from '../components/ui';
 import { errorMessage, errorReference } from '../components/format';
 import { DocumentList } from '../components/kyc-documents';
 import { documentProblem, formatFileSize, readDocumentType } from '../components/document-file';
 import { AssistantChat } from '../components/AssistantChat';
+import { t } from '../i18n';
 
 const TABS = ['requests', 'chat', 'new', 'help'] as const;
 type Tab = (typeof TABS)[number];
@@ -81,7 +91,8 @@ function openTicket(id: number) {
 }
 
 function labelOf(list: { value: string; label: string }[], value: string) {
-  return list.find((c) => c.value === value)?.label ?? value;
+  const label = list.find((c) => c.value === value)?.label;
+  return label ? t(label) : value;
 }
 
 function TicketList({ config, onNew }: { config: SupportConfig; onNew: () => void }) {
@@ -100,31 +111,38 @@ function TicketList({ config, onNew }: { config: SupportConfig; onNew: () => voi
   if (tickets.data.length === 0) {
     return (
       <Card className="p-6 text-center">
-        <p className="text-sm text-text-secondary">You have not sent us a request yet.</p>
+        <p className="text-sm text-text-secondary">{t('You have not sent us a request yet.')}</p>
         <Button type="button" variant="primary" size="md" className="mt-3" onClick={onNew}>
-          New request
+          {t('New request')}
         </Button>
       </Card>
     );
   }
   return (
     <Card className="divide-y divide-[var(--border-default)]">
-      {tickets.data.map((t) => (
+      {tickets.data.map((ticket) => (
         <button
-          key={t.id}
+          key={ticket.id}
           type="button"
-          onClick={() => openTicket(t.id)}
-          className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-[var(--surface-raised)]"
+          onClick={() => openTicket(ticket.id)}
+          className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-start hover:bg-[var(--surface-raised)]"
         >
-          <span className="w-24 shrink-0 font-mono text-xs text-text-muted">{t.reference}</span>
+          <span className="w-24 shrink-0 font-mono text-xs text-text-muted">
+            {ticket.reference}
+          </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">{t.subject}</span>
+            <span className="block truncate text-sm font-medium" dir="auto">
+              {ticket.subject}
+            </span>
             <span className="block text-xs text-text-secondary">
-              {labelOf(config.categories, t.category)} · {t.messages}{' '}
-              {t.messages === 1 ? 'message' : 'messages'} · updated {formatDateTime(t.updatedAt)}
+              {labelOf(config.categories, ticket.category)} ·{' '}
+              {ticket.messages === 1
+                ? t('{n} message', { n: ticket.messages })
+                : t('{n} messages', { n: ticket.messages })}{' '}
+              · {t('updated {date}', { date: formatDateTime(ticket.updatedAt) })}
             </span>
           </span>
-          <StatusText status={t.status} />
+          <StatusText status={ticket.status} />
         </button>
       ))}
     </Card>
@@ -133,7 +151,7 @@ function TicketList({ config, onNew }: { config: SupportConfig; onNew: () => voi
 
 function StatusText({ status }: { status: TicketStatus }) {
   const s = STATUS[status];
-  return <span className={cn('text-xs font-medium', s.tone)}>{s.label}</span>;
+  return <span className={cn('text-xs font-medium', s.tone)}>{t(s.label)}</span>;
 }
 
 /** Files added to a request: uploaded at once, sent with the message. */
@@ -166,13 +184,15 @@ function Attachments({
           {files.map((f) => (
             <li key={f.id} className="flex items-center gap-2 text-sm">
               <Paperclip className="h-3.5 w-3.5 text-text-muted" aria-hidden />
-              <span className="truncate">{f.fileName || 'File'}</span>
+              <span className="truncate">{f.fileName || t('File')}</span>
               <span className="text-xs text-text-muted">{formatFileSize(f.size)}</span>
               <button
                 type="button"
                 onClick={() => onChange(files.filter((x) => x.id !== f.id))}
                 className="rounded p-0.5 text-text-muted hover:text-text-primary"
-                aria-label={`Remove ${f.fileName || 'file'}`}
+                aria-label={
+                  f.fileName ? t('Remove {name}', { name: f.fileName }) : t('Remove file')
+                }
               >
                 <X className="h-3.5 w-3.5" aria-hidden />
               </button>
@@ -201,13 +221,15 @@ function Attachments({
           onClick={() => input.current?.click()}
         >
           <Paperclip className="h-3.5 w-3.5" aria-hidden />
-          Attach a file
+          {t('Attach a file')}
         </Button>
       )}
-      <span className="ml-2 text-xs text-text-muted">JPEG, PNG or PDF, up to 10 MB each</span>
+      <span className="ms-2 text-xs text-text-muted">
+        {t('JPEG, PNG or PDF, up to 10 MB each')}
+      </span>
       {problem && (
         <p role="alert" className="mt-1 text-xs text-[var(--negative)]">
-          {problem}
+          {t(problem)}
         </p>
       )}
       {upload.isError && <ErrorNotice error={upload.error} className="mt-2" />}
@@ -250,7 +272,7 @@ function NewTicket({ config }: { config: SupportConfig }) {
       className="max-w-2xl space-y-4 p-5"
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="What is it about?" htmlFor="t-category">
+        <Field label={t('What is it about?')} htmlFor="t-category">
           <Select
             id="t-category"
             value={category}
@@ -258,25 +280,25 @@ function NewTicket({ config }: { config: SupportConfig }) {
             required
           >
             <option value="" disabled>
-              Choose…
+              {t('Choose…')}
             </option>
             {config.categories.map((c) => (
               <option key={c.value} value={c.value}>
-                {c.label}
+                {t(c.label)}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="How urgent is it?" htmlFor="t-priority">
+        <Field label={t('How urgent is it?')} htmlFor="t-priority">
           <Select id="t-priority" value={priority} onChange={(e) => setPriority(e.target.value)}>
             {config.priorities.map((c) => (
               <option key={c.value} value={c.value}>
-                {c.label}
+                {t(c.label)}
               </option>
             ))}
           </Select>
         </Field>
-        <Field label="Subject" htmlFor="t-subject" className="sm:col-span-2">
+        <Field label={t('Subject')} htmlFor="t-subject" className="sm:col-span-2">
           <Input
             id="t-subject"
             value={subject}
@@ -287,10 +309,10 @@ function NewTicket({ config }: { config: SupportConfig }) {
           />
         </Field>
         <Field
-          label="Your message"
+          label={t('Your message')}
           htmlFor="t-message"
           className="sm:col-span-2"
-          hint={SENSITIVE_NOTE}
+          hint={t(SENSITIVE_NOTE)}
         >
           <textarea
             id="t-message"
@@ -306,7 +328,7 @@ function NewTicket({ config }: { config: SupportConfig }) {
       <Attachments files={files} onChange={setFiles} />
       {send.isError && <ErrorNotice error={send.error} />}
       <Button type="submit" variant="primary" size="lg" loading={send.isPending}>
-        Send request
+        {t('Send request')}
       </Button>
     </Card>
   );
@@ -323,7 +345,7 @@ function TicketView({ id, config }: { id: number; config: SupportConfig }) {
         className="mb-4 inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary"
       >
         <ArrowLeft className="h-4 w-4 rtl:rotate-180" aria-hidden />
-        All requests
+        {t('All requests')}
       </button>
       {ticket.isPending ? (
         <LoadingState label="Loading the request…" />
@@ -342,19 +364,19 @@ function TicketView({ id, config }: { id: number; config: SupportConfig }) {
 }
 
 function TicketThread({ detail, config }: { detail: TicketDetail; config: SupportConfig }) {
-  const { ticket: t, messages } = detail;
+  const { ticket, messages } = detail;
   const api = useClientAreaApi();
   const queryClient = useQueryClient();
   const [body, setBody] = useState('');
   const [files, setFiles] = useState<KycDocument[]>([]);
   const update = (data: { ticket: SupportTicket }) => {
-    queryClient.setQueryData([...paKeys.tickets, t.id], data);
+    queryClient.setQueryData([...paKeys.tickets, ticket.id], data);
     void queryClient.invalidateQueries({ queryKey: paKeys.tickets, exact: true });
   };
   const reply = useMutation({
     mutationFn: () =>
       api.replyToTicket(
-        t.id,
+        ticket.id,
         body,
         files.map((f) => f.id),
       ),
@@ -364,38 +386,39 @@ function TicketThread({ detail, config }: { detail: TicketDetail; config: Suppor
       setFiles([]);
     },
   });
-  const close = useMutation({ mutationFn: () => api.closeTicket(t.id), onSuccess: update });
+  const close = useMutation({ mutationFn: () => api.closeTicket(ticket.id), onSuccess: update });
 
   return (
     <>
       <PageHeader
-        title={t.subject}
+        title={ticket.subject}
         description={
           <>
-            <span className="font-mono">{t.reference}</span> ·{' '}
-            {labelOf(config.categories, t.category)} · opened {formatDateTime(t.createdAt)} ·{' '}
-            <StatusText status={t.status} />
+            <span className="font-mono">{ticket.reference}</span> ·{' '}
+            {labelOf(config.categories, ticket.category)} ·{' '}
+            {t('opened {date}', { date: formatDateTime(ticket.createdAt) })} ·{' '}
+            <StatusText status={ticket.status} />
           </>
         }
         actions={
-          t.status !== 'closed' ? (
+          ticket.status !== 'closed' ? (
             <Button
               type="button"
               size="md"
               loading={close.isPending}
               onClick={() => close.mutate()}
             >
-              Close request
+              {t('Close request')}
             </Button>
           ) : undefined
         }
       />
       {close.isError && <ErrorNotice error={close.error} className="mb-4" />}
-      <ol className="mb-6 space-y-3" aria-label="Messages">
+      <ol className="mb-6 space-y-3" aria-label={t('Messages')}>
         {messages.map((m) =>
           m.author === 'system' ? (
             <li key={m.id} className="text-center text-xs text-text-muted">
-              {m.body} · {formatDateTime(m.createdAt)}
+              <bdi>{m.body}</bdi> · {formatDateTime(m.createdAt)}
             </li>
           ) : (
             <li
@@ -403,17 +426,19 @@ function TicketThread({ detail, config }: { detail: TicketDetail; config: Suppor
               className={cn(
                 'max-w-[85%] rounded-lg border p-3',
                 m.author === 'client'
-                  ? 'ml-auto border-[rgba(var(--info-rgb),0.35)] bg-[rgba(var(--info-rgb),0.06)]'
+                  ? 'ms-auto border-[rgba(var(--info-rgb),0.35)] bg-[rgba(var(--info-rgb),0.06)]'
                   : 'border-[var(--border-default)] bg-[var(--background-secondary)]',
               )}
             >
               <div className="mb-1 text-xs text-text-secondary">
                 <span className="font-medium text-text-primary">
-                  {m.author === 'client' ? 'You' : m.authorName || 'Support team'}
+                  {m.author === 'client' ? t('You') : m.authorName || t('Support team')}
                 </span>{' '}
                 · {formatDateTime(m.createdAt)}
               </div>
-              <p className="whitespace-pre-wrap break-words text-sm">{m.body}</p>
+              <p className="whitespace-pre-wrap break-words text-sm" dir="auto">
+                {m.body}
+              </p>
               {m.attachments.length > 0 && (
                 <div className="mt-2">
                   <DocumentList documents={m.attachments} />
@@ -423,8 +448,8 @@ function TicketThread({ detail, config }: { detail: TicketDetail; config: Suppor
           ),
         )}
       </ol>
-      {t.status === 'closed' ? (
-        <Rating ticket={t} onRated={update} />
+      {ticket.status === 'closed' ? (
+        <Rating ticket={ticket} onRated={update} />
       ) : (
         <Card
           as="form"
@@ -434,10 +459,10 @@ function TicketThread({ detail, config }: { detail: TicketDetail; config: Suppor
           }}
           className="space-y-3 p-4"
         >
-          {t.status === 'awaiting_client' && (
-            <Notice tone="info">We are waiting for your reply to go on.</Notice>
+          {ticket.status === 'awaiting_client' && (
+            <Notice tone="info">{t('We are waiting for your reply to go on.')}</Notice>
           )}
-          <Field label="Reply" htmlFor="t-reply" hint={SENSITIVE_NOTE}>
+          <Field label={t('Reply')} htmlFor="t-reply" hint={t(SENSITIVE_NOTE)}>
             <textarea
               id="t-reply"
               value={body}
@@ -451,7 +476,7 @@ function TicketThread({ detail, config }: { detail: TicketDetail; config: Suppor
           <Attachments files={files} onChange={setFiles} />
           {reply.isError && <ErrorNotice error={reply.error} />}
           <Button type="submit" variant="primary" size="md" loading={reply.isPending}>
-            Send reply
+            {t('Send reply')}
           </Button>
         </Card>
       )}
@@ -476,8 +501,17 @@ function Rating({
   if (ticket.rating > 0) {
     return (
       <Card className="p-4 text-sm">
-        This request is closed. You rated the help {ticket.rating} out of 5
-        {ticket.ratingComment ? `: “${ticket.ratingComment}”` : '.'} Thank you.
+        {ticket.ratingComment
+          ? t(
+              'This request is closed. You rated the help {rating} out of 5: “{comment}” Thank you.',
+              {
+                rating: ticket.rating,
+                comment: ticket.ratingComment,
+              },
+            )
+          : t('This request is closed. You rated the help {rating} out of 5. Thank you.', {
+              rating: ticket.rating,
+            })}
       </Card>
     );
   }
@@ -490,15 +524,15 @@ function Rating({
       }}
       className="space-y-3 p-4"
     >
-      <p className="text-sm">This request is closed. How did we do?</p>
-      <div role="radiogroup" aria-label="Rating" className="flex gap-1">
+      <p className="text-sm">{t('This request is closed. How did we do?')}</p>
+      <div role="radiogroup" aria-label={t('Rating')} className="flex gap-1">
         {[1, 2, 3, 4, 5].map((n) => (
           <button
             key={n}
             type="button"
             role="radio"
             aria-checked={rating === n}
-            aria-label={`${n} out of 5`}
+            aria-label={t('{n} out of 5', { n })}
             onClick={() => setRating(n)}
             className="rounded p-1 hover:bg-[var(--surface-raised)]"
           >
@@ -512,7 +546,7 @@ function Rating({
           </button>
         ))}
       </div>
-      <Field label="Anything to add? (optional)" htmlFor="t-rating-comment">
+      <Field label={t('Anything to add? (optional)')} htmlFor="t-rating-comment">
         <Input
           id="t-rating-comment"
           value={comment}
@@ -529,7 +563,7 @@ function Rating({
         disabled={rating === 0}
         loading={rate.isPending}
       >
-        Send rating
+        {t('Send rating')}
       </Button>
     </Card>
   );
@@ -550,25 +584,27 @@ function HelpCentre({ config, onAsk }: { config: SupportConfig; onAsk: () => voi
     <>
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <label className="relative min-w-64 flex-1 text-sm">
-          <span className="mb-1 block text-xs text-text-secondary">Search the help centre</span>
+          <span className="mb-1 block text-xs text-text-secondary">
+            {t('Search the help centre')}
+          </span>
           <Search
-            className="pointer-events-none absolute bottom-2.5 left-2.5 h-4 w-4 text-text-muted"
+            className="pointer-events-none absolute bottom-2.5 start-2.5 h-4 w-4 text-text-muted"
             aria-hidden
           />
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="h-9 pl-8 text-sm"
+            className="h-9 ps-8 text-sm"
             type="search"
           />
         </label>
         <label className="text-sm">
-          <span className="mb-1 block text-xs text-text-secondary">Topic</span>
+          <span className="mb-1 block text-xs text-text-secondary">{t('Topic')}</span>
           <Select value={topic} onChange={(e) => setTopic(e.target.value)}>
-            <option value="">All topics</option>
-            {config.topics.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
+            <option value="">{t('All topics')}</option>
+            {config.topics.map((c) => (
+              <option key={c.value} value={c.value}>
+                {t(c.label)}
               </option>
             ))}
           </Select>
@@ -576,16 +612,21 @@ function HelpCentre({ config, onAsk }: { config: SupportConfig; onAsk: () => voi
       </div>
       {shown.length === 0 ? (
         <Card className="p-6 text-center text-sm text-text-secondary">
-          No answer matches. Try other words, or send us a request.
+          {t('No answer matches. Try other words, or send us a request.')}
         </Card>
       ) : (
         <Card className="divide-y divide-[var(--border-default)]">
           {shown.map((e) => (
             <details key={e.id} className="group px-4 py-3">
-              <summary className="cursor-pointer list-none text-sm font-medium marker:hidden">
+              <summary
+                className="cursor-pointer list-none text-sm font-medium marker:hidden"
+                dir="auto"
+              >
                 {e.question}
               </summary>
-              <p className="mt-2 text-sm leading-relaxed text-text-secondary">{e.answer}</p>
+              <p className="mt-2 text-sm leading-relaxed text-text-secondary" dir="auto">
+                {e.answer}
+              </p>
               {e.link && (
                 <a
                   href={portalLink(e.link).href}
@@ -594,9 +635,9 @@ function HelpCentre({ config, onAsk }: { config: SupportConfig; onAsk: () => voi
                     const target = portalLink(e.link ?? '');
                     navigate(target.path, { search: target.search });
                   }}
-                  className="mt-2 inline-block text-sm font-medium text-[var(--brand-primary)] hover:underline"
+                  className="mt-2 inline-block text-sm font-medium text-[var(--brand-text)] hover:underline"
                 >
-                  Go there
+                  {t('Go there')}
                 </a>
               )}
             </details>
@@ -604,9 +645,9 @@ function HelpCentre({ config, onAsk }: { config: SupportConfig; onAsk: () => voi
         </Card>
       )}
       <div className="mt-5 flex items-center gap-3 text-sm text-text-secondary">
-        Still need help?
+        {t('Still need help?')}
         <Button type="button" size="md" onClick={onAsk}>
-          Send us a request
+          {t('Send us a request')}
         </Button>
       </div>
     </>

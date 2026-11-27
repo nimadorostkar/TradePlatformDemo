@@ -1,13 +1,19 @@
 import { TradingError } from '@/domain/common/errors';
 import type { ClientAccount } from '../api';
 import { formatMoney } from '../hooks';
+import { t } from '../i18n';
 
 export function accountLabel(a: ClientAccount): string {
   return `#${a.login} · ${a.type.platform} ${a.type.title} · ${formatMoney(a.balance, a.currency)}`;
 }
 
+/**
+ * The error's message in the client's language. Messages written by the
+ * client area are in the dictionaries; anything else the server sent stays
+ * as it came (English).
+ */
 export function errorMessage(error: unknown): string {
-  return TradingError.from(error).message;
+  return t(TradingError.from(error).message);
 }
 
 /**

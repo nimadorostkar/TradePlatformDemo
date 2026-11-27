@@ -5,6 +5,7 @@ import { cn } from '@/components/ui/cn';
 import { Button } from '@/components/ui/primitives';
 import type { KycDocument, KycDocumentKind } from '../api';
 import { useClientAreaApi } from '../hooks';
+import { t } from '../i18n';
 import { ErrorNotice } from './ui';
 import { documentProblem, formatFileSize, readDocumentType } from './document-file';
 
@@ -85,17 +86,18 @@ export function DocumentUpload({
         </span>
         <div className="min-w-0 flex-1 text-sm">
           {upload.isPending ? (
-            <span className="text-text-secondary">Uploading…</span>
+            <span className="text-text-secondary">{t('Uploading…')}</span>
           ) : value ? (
             <>
-              <span className="block truncate font-medium">{value.fileName || value.label}</span>
+              <bdi className="block truncate font-medium">{value.fileName || t(value.label)}</bdi>
               <span className="text-xs text-text-muted">
-                {formatFileSize(value.size)} · uploaded
+                {t('{size} · uploaded', { size: formatFileSize(value.size) })}
               </span>
             </>
           ) : (
             <span className="text-text-secondary">
-              {hint ?? (pdfAllowed ? 'JPEG, PNG or PDF, up to 10 MB' : 'JPEG or PNG, up to 10 MB')}
+              {hint ??
+                (pdfAllowed ? t('JPEG, PNG or PDF, up to 10 MB') : t('JPEG or PNG, up to 10 MB'))}
             </span>
           )}
         </div>
@@ -116,7 +118,7 @@ export function DocumentUpload({
           onClick={() => input.current?.click()}
           disabled={upload.isPending}
         >
-          {value ? 'Replace' : 'Choose file'}
+          {value ? t('Replace') : t('Choose file')}
         </Button>
       </div>
       {problem && (

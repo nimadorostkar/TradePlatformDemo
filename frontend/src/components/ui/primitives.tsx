@@ -238,12 +238,17 @@ export function ErrorState({
   description,
   reference,
   onRetry,
+  referenceLabel = 'Reference: {reference}',
+  retryLabel = 'Try again',
 }: {
   title?: string;
   description?: string;
   /** The server's correlation ID, for the client to quote to support. */
   reference?: string | null;
   onRetry?: () => void;
+  /** The reference line, with {reference} where the ID goes (for other languages). */
+  referenceLabel?: string;
+  retryLabel?: string;
 }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center">
@@ -251,11 +256,13 @@ export function ErrorState({
       <p className="text-sm text-text-primary">{title}</p>
       {description ? <p className="max-w-sm text-xs text-text-muted">{description}</p> : null}
       {reference ? (
-        <p className="font-mono text-[11px] text-text-muted">Reference: {reference}</p>
+        <p className="font-mono text-[11px] text-text-muted">
+          {referenceLabel.replace('{reference}', reference)}
+        </p>
       ) : null}
       {onRetry ? (
         <Button size="xs" onClick={onRetry}>
-          Try again
+          {retryLabel}
         </Button>
       ) : null}
     </div>

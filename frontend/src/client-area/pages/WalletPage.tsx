@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Landmark, Trash2 } from 'lucide-react';
-import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/primitives';
+import { Button, Field, Input } from '@/components/ui/primitives';
 import { cn } from '@/components/ui/cn';
 import type { BankAccount, WalletEntry } from '../api';
 import {
@@ -21,7 +21,17 @@ import { OperationCard } from '../components/money-ui';
 import { DataTable, type Column } from '../components/DataTable';
 import { StatusPill } from '../components/status';
 import { errorMessage, errorReference } from '../components/format';
-import { Card, ErrorNotice, Notice, PageHeader, SectionTitle, Stat } from '../components/ui';
+import {
+  Card,
+  ErrorNotice,
+  ErrorState,
+  LoadingState,
+  Notice,
+  PageHeader,
+  SectionTitle,
+  Stat,
+} from '../components/ui';
+import { t } from '../i18n';
 
 /**
  * The wallet: the client's money outside the trading accounts. What is
@@ -102,13 +112,13 @@ function Actions() {
   return (
     <div className="mb-6 flex flex-wrap gap-3">
       <ActionLink to={ROUTES.deposit} icon={<ArrowDownToLine className="h-4 w-4" />} primary>
-        Deposit
+        {t('Deposit')}
       </ActionLink>
       <ActionLink to={ROUTES.withdrawal} icon={<ArrowUpFromLine className="h-4 w-4" />}>
-        Withdraw
+        {t('Withdraw')}
       </ActionLink>
       <ActionLink to={ROUTES.transfer} icon={<ArrowLeftRight className="h-4 w-4" />}>
-        Transfer
+        {t('Transfer')}
       </ActionLink>
     </div>
   );
@@ -208,7 +218,7 @@ const LEDGER_COLUMNS: Column<WalletEntry>[] = [
   {
     key: 'balance',
     header: 'Balance',
-    cell: (e) => <span className="text-text-secondary">{ACCOUNT_TEXT[e.account]}</span>,
+    cell: (e) => <span className="text-text-secondary">{t(ACCOUNT_TEXT[e.account])}</span>,
     sortValue: (e) => e.account,
     csv: (e) => ACCOUNT_TEXT[e.account],
   },
@@ -218,6 +228,7 @@ const LEDGER_COLUMNS: Column<WalletEntry>[] = [
     align: 'end',
     cell: (e) => (
       <span
+        dir="ltr"
         className={cn(
           'font-medium tabular-nums',
           e.amount < 0 ? 'text-[var(--negative)]' : 'text-[var(--positive)]',
@@ -237,8 +248,9 @@ function Ledger({ entries, loading }: { entries: WalletEntry[] | undefined; load
     <Card className="p-5">
       <SectionTitle>Wallet ledger</SectionTitle>
       <p className="-mt-2 mb-3 text-sm text-text-secondary">
-        Every movement behind your balance. A held amount shows twice: when it is set aside, and
-        when it is released or sent.
+        {t(
+          'Every movement behind your balance. A held amount shows twice: when it is set aside, and when it is released or sent.',
+        )}
       </p>
       <DataTable
         rows={entries}
@@ -276,13 +288,14 @@ function BankAccounts() {
       <div id="bank-accounts" className="scroll-mt-4" />
       <SectionTitle>Bank accounts</SectionTitle>
       <p className="-mt-2 mb-3 text-sm text-text-secondary">
-        Withdrawals that do not go back to a card are paid to a verified bank account in your own
-        name.
+        {t(
+          'Withdrawals that do not go back to a card are paid to a verified bank account in your own name.',
+        )}
       </p>
       {banks.isPending && <LoadingState label="Loading…" />}
       {banks.isError && <ErrorNotice error={banks.error} />}
       {banks.data && banks.data.length === 0 && !adding && (
-        <p className="mb-3 text-sm text-text-muted">No bank account yet.</p>
+        <p className="mb-3 text-sm text-text-muted">{t('No bank account yet.')}</p>
       )}
       {banks.data && banks.data.length > 0 && (
         <ul className="mb-3 divide-y divide-[var(--border-default)]">
@@ -296,7 +309,7 @@ function BankAccounts() {
       ) : (
         <Button variant="secondary" size="md" onClick={() => setAdding(true)}>
           <Landmark className="h-4 w-4" aria-hidden />
-          Add a bank account
+          {t('Add a bank account')}
         </Button>
       )}
     </Card>
@@ -318,20 +331,24 @@ function BankRow({ bank }: { bank: BankAccount }) {
         <StatusPill status={bank.status} />
       </div>
       <div className="text-xs text-text-muted">{bank.holder}</div>
-      {bank.reason && <p className="mt-1 text-xs text-text-secondary">{bank.reason}</p>}
+      {bank.reason && (
+        <p dir="auto" className="mt-1 text-xs text-text-secondary">
+          {bank.reason}
+        </p>
+      )}
       {confirming ? (
         <div className="mt-2 flex items-center gap-2">
-          <span className="text-xs">Remove this bank account?</span>
+          <span className="text-xs">{t('Remove this bank account?')}</span>
           <Button
             variant="danger"
             size="sm"
             loading={remove.isPending}
             onClick={() => remove.mutate()}
           >
-            Remove
+            {t('Remove')}
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>
-            Keep
+            {t('Keep')}
           </Button>
         </div>
       ) : (
@@ -339,10 +356,10 @@ function BankRow({ bank }: { bank: BankAccount }) {
           type="button"
           onClick={() => setConfirming(true)}
           className="mt-1 inline-flex items-center gap-1 text-xs text-text-secondary hover:text-[var(--negative)]"
-          aria-label={`Remove ${bank.label}`}
+          aria-label={t('Remove {name}', { name: bank.label })}
         >
           <Trash2 className="h-3.5 w-3.5" aria-hidden />
-          Remove
+          {t('Remove')}
         </button>
       )}
       {remove.isError && <ErrorNotice error={remove.error} className="mt-2" />}
@@ -384,9 +401,9 @@ function AddBankForm({ holder: defaultHolder, onDone }: { holder: string; onDone
       className="space-y-3 rounded-lg border border-[var(--border-default)] p-3"
     >
       <Field
-        label="Account holder"
+        label={t('Account holder')}
         htmlFor="bank-holder"
-        hint="As on your bank statement: it must be your own name."
+        hint={t('As on your bank statement: it must be your own name.')}
       >
         <Input
           id="bank-holder"
@@ -400,7 +417,9 @@ function AddBankForm({ holder: defaultHolder, onDone }: { holder: string; onDone
       <Field
         label="IBAN"
         htmlFor="bank-iban"
-        hint="For a test, GB82 WEST 1234 5698 7654 32 is a valid example."
+        hint={t('For a test, {iban} is a valid example.', {
+          iban: 'GB82 WEST 1234 5698 7654 32',
+        })}
       >
         <Input
           id="bank-iban"
@@ -412,7 +431,7 @@ function AddBankForm({ holder: defaultHolder, onDone }: { holder: string; onDone
           className="h-9 font-mono text-sm"
         />
       </Field>
-      <Field label="Bank name (optional)" htmlFor="bank-name">
+      <Field label={t('Bank name (optional)')} htmlFor="bank-name">
         <Input
           id="bank-name"
           value={bankName}
@@ -422,22 +441,26 @@ function AddBankForm({ holder: defaultHolder, onDone }: { holder: string; onDone
         />
       </Field>
       <p className="text-xs text-text-muted">
-        You will be asked to confirm it is you. As a precaution, withdrawals pause for a while after
-        a bank account is added.
+        {t(
+          'You will be asked to confirm it is you. As a precaution, withdrawals pause for a while after a bank account is added.',
+        )}
       </p>
       {add.isError && <ErrorNotice error={add.error} />}
       {add.isSuccess && (
         <Notice tone="success">
-          Bank account added.
-          {heldUntil ? ` Withdrawals are paused until ${formatDateTime(heldUntil)}.` : ''}
+          {heldUntil
+            ? t('Bank account added. Withdrawals are paused until {date}.', {
+                date: formatDateTime(heldUntil),
+              })
+            : t('Bank account added.')}
         </Notice>
       )}
       <div className="flex gap-2">
         <Button type="submit" variant="primary" size="md" loading={add.isPending}>
-          Add bank account
+          {t('Add bank account')}
         </Button>
         <Button type="button" variant="ghost" size="md" onClick={onDone}>
-          {add.isSuccess ? 'Done' : 'Cancel'}
+          {add.isSuccess ? t('Done') : t('Cancel')}
         </Button>
       </div>
     </form>

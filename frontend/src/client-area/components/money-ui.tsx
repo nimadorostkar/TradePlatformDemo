@@ -2,8 +2,9 @@ import { ExternalLink } from 'lucide-react';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import { cn } from '@/components/ui/cn';
 import type { ClientAccount, MoneyOperation } from '../api';
-import { formatDateTime, formatMoney } from '../hooks';
+import { formatDateTime, formatMoney, formatNumber } from '../hooks';
 import { endpointLabel, goToCheckout } from '../money';
+import { t } from '../i18n';
 import { accountLabel } from './format';
 import { StatusPill } from './status';
 import { Notice, Row, Select } from './ui';
@@ -37,17 +38,16 @@ export function EndpointSelect({
     <Select id={id} value={value} onChange={(event) => onChange(event.target.value)}>
       {wallet && (
         <option value="wallet">
-          Wallet
           {walletAvailable !== null && walletAvailable !== undefined
-            ? ` · ${formatMoney(walletAvailable)} available`
-            : ''}
+            ? t('Wallet · {amount} available', { amount: formatMoney(walletAvailable) })
+            : t('Wallet')}
         </option>
       )}
-      {!wallet && accounts.length === 0 && <option value="">{emptyLabel}</option>}
+      {!wallet && accounts.length === 0 && <option value="">{t(emptyLabel)}</option>}
       {accounts.map((a) => (
         <option key={a.login} value={a.login}>
           {accountLabel(a)}
-          {a.kind === 'demo' ? ' (demo)' : ''}
+          {a.kind === 'demo' ? ` (${t('demo')})` : ''}
         </option>
       ))}
     </Select>
@@ -75,7 +75,12 @@ export function AmountField({
   max?: number | null;
 }) {
   return (
-    <Field label={`Amount (${currency})`} htmlFor={id} error={error} hint={error ? null : hint}>
+    <Field
+      label={t('Amount ({currency})', { currency })}
+      htmlFor={id}
+      error={error}
+      hint={error ? null : hint}
+    >
       <Input
         id={id}
         inputMode="decimal"
@@ -95,7 +100,7 @@ export function AmountField({
               Number(value) === q && 'bg-[var(--surface-raised)] font-medium',
             )}
           >
-            {q.toLocaleString()}
+            {formatNumber(q)}
           </button>
         ))}
         {max !== null && max !== undefined && max > 0 && (
@@ -104,7 +109,7 @@ export function AmountField({
             onClick={() => onChange(String(Math.floor(max * 100) / 100))}
             className="rounded border border-[var(--border-default)] px-2.5 py-1 text-xs hover:bg-[var(--surface-raised)]"
           >
-            Max
+            {t('Max')}
           </button>
         )}
       </div>
@@ -150,7 +155,7 @@ export function OperationCard({
       </div>
       {op.allocations.length > 0 && (
         <div className="mt-3">
-          <div className="mb-1 text-xs font-medium text-text-secondary">Where it goes</div>
+          <div className="mb-1 text-xs font-medium text-text-secondary">{t('Where it goes')}</div>
           <div className="space-y-1.5">
             {op.allocations.map((a) => (
               <Row key={a.label} label={a.label} value={formatMoney(a.amount, op.currency)} />
@@ -168,13 +173,13 @@ export function OperationCard({
         <div className="mt-4 flex flex-wrap gap-2">
           {op.checkoutPath && (
             <Button variant="primary" size="md" onClick={() => goToCheckout(op)}>
-              Continue to payment
+              {t('Continue to payment')}
               <ExternalLink className="h-4 w-4" aria-hidden />
             </Button>
           )}
           {onCancel && (
             <Button variant="secondary" size="md" onClick={onCancel} loading={cancelling}>
-              Cancel withdrawal
+              {t('Cancel withdrawal')}
             </Button>
           )}
         </div>
@@ -193,7 +198,7 @@ function WireInstructions({
   return (
     <div className="mt-3 rounded border border-dashed border-[var(--border-default)] p-3">
       <div className="mb-2 text-xs font-medium text-text-secondary">
-        Send {formatMoney(amount)} by bank transfer to
+        {t('Send {amount} by bank transfer to', { amount: formatMoney(amount) })}
       </div>
       <div className="space-y-1.5">
         <Row label="Beneficiary" value={wire.beneficiary} />
@@ -203,8 +208,9 @@ function WireInstructions({
         <Row label="Reference" value={<span className="font-mono">{wire.reference}</span>} />
       </div>
       <p className="mt-2 text-xs text-text-muted">
-        Quote the reference exactly so the transfer is matched to you. These are test details: do
-        not send real money.
+        {t(
+          'Quote the reference exactly so the transfer is matched to you. These are test details: do not send real money.',
+        )}
       </p>
     </div>
   );

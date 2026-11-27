@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Copy, Download, KeyRound, LogOut, Monitor, ShieldCheck, Smartphone } from 'lucide-react';
-import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/primitives';
+import { Button, Field, Input } from '@/components/ui/primitives';
 import { TradingError } from '@/domain/common/errors';
 import { createPasskey, PasskeyCancelled, passkeysSupported } from '@/integrations/webauthn';
 import type { ActivityEvent, PasskeyInfo, SecurityOverview, SessionInfo } from '../api';
@@ -12,11 +12,21 @@ import {
   useInvalidateSecurity,
   useSecurity,
 } from '../hooks';
-import { Card, Chip, ErrorNotice, Notice, PageHeader, SectionTitle } from '../components/ui';
+import {
+  Card,
+  Chip,
+  ErrorNotice,
+  ErrorState,
+  LoadingState,
+  Notice,
+  PageHeader,
+  SectionTitle,
+} from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
 import { QrCode } from '../components/QrCode';
 import { errorReference } from '../components/format';
 import { endpointLabel } from '../money';
+import { getLocale, t } from '../i18n';
 
 /**
  * Sign-in security: the password, two-step verification (an authenticator
@@ -61,11 +71,14 @@ export default function SecurityPage() {
 
 function HoldNotice({ overview }: { overview: SecurityOverview }) {
   if (!overview.withdrawalsHeldUntil) return null;
+  const [beforeDate, afterDate = ''] = t(
+    'Withdrawals are paused until {date} after a recent change to how you sign in or how we contact you. If you did not make that change, change your password and sign out your other devices below.',
+  ).split('{date}');
   return (
     <Notice tone="info">
-      Withdrawals are paused until <strong>{formatDateTime(overview.withdrawalsHeldUntil)}</strong>{' '}
-      after a recent change to how you sign in or how we contact you. If you did not make that
-      change, change your password and sign out your other devices below.
+      {beforeDate}
+      <strong>{formatDateTime(overview.withdrawalsHeldUntil)}</strong>
+      {afterDate}
     </Notice>
   );
 }
@@ -104,7 +117,7 @@ function OnOff({ on }: { on: boolean }) {
     <Chip
       className={on ? 'bg-[var(--positive-wash)] text-[var(--positive)]' : 'text-text-secondary'}
     >
-      {on ? 'On' : 'Off'}
+      {on ? t('On') : t('Off')}
     </Chip>
   );
 }
@@ -143,7 +156,7 @@ function PasswordForm() {
     >
       <SectionTitle>Change password</SectionTitle>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Current password" htmlFor="pw-current">
+        <Field label={t('Current password')} htmlFor="pw-current">
           <Input
             id="pw-current"
             type="password"
@@ -155,9 +168,11 @@ function PasswordForm() {
           />
         </Field>
         <Field
-          label="New password"
+          label={t('New password')}
           htmlFor="pw-new"
-          hint="At least 8 characters. Common passwords are refused; a few unrelated words work well."
+          hint={t(
+            'At least 8 characters. Common passwords are refused; a few unrelated words work well.',
+          )}
         >
           <Input
             id="pw-new"
@@ -171,9 +186,9 @@ function PasswordForm() {
           />
         </Field>
         <Field
-          label="Repeat new password"
+          label={t('Repeat new password')}
           htmlFor="pw-confirm"
-          error={mismatch ? 'The passwords do not match.' : null}
+          error={mismatch ? t('The passwords do not match.') : null}
         >
           <Input
             id="pw-confirm"
@@ -189,13 +204,17 @@ function PasswordForm() {
       {change.isError && <ErrorNotice error={change.error} className="mt-4" />}
       {heldUntil !== undefined && (
         <Notice tone="success" className="mt-4">
-          Password changed. Your other devices have been signed out
-          {heldUntil ? `, and withdrawals are paused until ${formatDateTime(heldUntil)}` : ''}.
+          {heldUntil
+            ? t(
+                'Password changed. Your other devices have been signed out, and withdrawals are paused until {date}.',
+                { date: formatDateTime(heldUntil) },
+              )
+            : t('Password changed. Your other devices have been signed out.')}
         </Notice>
       )}
       <div className="mt-5">
         <Button type="submit" variant="primary" size="md" loading={change.isPending}>
-          Change password
+          {t('Change password')}
         </Button>
       </div>
     </Card>
@@ -210,12 +229,16 @@ function RecoveryCodesReveal({ codes, onDone }: { codes: string[]; onDone: () =>
   const text = codes.join('\n');
   return (
     <div className="mt-4 rounded border border-[var(--border-default)] bg-[var(--surface-raised)] p-4">
-      <p className="text-sm font-medium">Save your recovery codes</p>
+      <p className="text-sm font-medium">{t('Save your recovery codes')}</p>
       <p className="mt-1 text-sm text-text-secondary">
-        If you lose your phone or passkey, each code lets you sign in once. They are shown only now:
-        keep them somewhere safe and private, such as a password manager.
+        {t(
+          'If you lose your phone or passkey, each code lets you sign in once. They are shown only now: keep them somewhere safe and private, such as a password manager.',
+        )}
       </p>
-      <ol className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-sm sm:grid-cols-5">
+      <ol
+        dir="ltr"
+        className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-sm sm:grid-cols-5"
+      >
         {codes.map((code) => (
           <li key={code}>{code}</li>
         ))}
@@ -232,7 +255,7 @@ function RecoveryCodesReveal({ codes, onDone }: { codes: string[]; onDone: () =>
           }
         >
           <Copy className="me-2 h-4 w-4" aria-hidden />
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? t('Copied') : t('Copy')}
         </Button>
         <Button
           type="button"
@@ -247,10 +270,10 @@ function RecoveryCodesReveal({ codes, onDone }: { codes: string[]; onDone: () =>
           }}
         >
           <Download className="me-2 h-4 w-4" aria-hidden />
-          Download
+          {t('Download')}
         </Button>
         <Button type="button" variant="primary" size="md" onClick={onDone}>
-          I have saved them
+          {t('I have saved them')}
         </Button>
       </div>
     </div>
@@ -274,14 +297,16 @@ function RecoveryCodesCard({ overview }: { overview: SecurityOverview }) {
     <Card className="p-5">
       <CardHeader
         icon={<ShieldCheck className="h-5 w-5" />}
-        title="Recovery codes"
+        title={t('Recovery codes')}
         status={
           <Chip className={low ? 'text-[var(--negative)]' : undefined}>
-            {overview.recoveryCodesLeft} left
+            {t('{n} left', { n: overview.recoveryCodesLeft })}
           </Chip>
         }
       >
-        Your way back in if you lose your phone or passkey. Making new codes cancels the old ones.
+        {t(
+          'Your way back in if you lose your phone or passkey. Making new codes cancels the old ones.',
+        )}
       </CardHeader>
       {regenerate.isError && <ErrorNotice error={regenerate.error} className="mt-4" />}
       {codes ? (
@@ -294,7 +319,7 @@ function RecoveryCodesCard({ overview }: { overview: SecurityOverview }) {
             loading={regenerate.isPending}
             onClick={() => regenerate.mutate()}
           >
-            Create new codes
+            {t('Create new codes')}
           </Button>
         </div>
       )}
@@ -346,18 +371,21 @@ function AuthenticatorCard({ overview }: { overview: SecurityOverview }) {
     <Card className="p-5">
       <CardHeader
         icon={<Smartphone className="h-5 w-5" />}
-        title="Authenticator app"
+        title={t('Authenticator app')}
         status={<OnOff on={overview.totpEnabled} />}
       >
-        A 6-digit code from an app such as Google Authenticator, Microsoft Authenticator or
-        1Password, asked for after your password.
+        {t(
+          'A 6-digit code from an app such as Google Authenticator, Microsoft Authenticator or 1Password, asked for after your password.',
+        )}
       </CardHeader>
 
       {codes && <RecoveryCodesReveal codes={codes} onDone={() => setCodes(null)} />}
       {justEnabled && !codes && (
         <Notice tone="success" className="mt-4">
-          Two-step verification is on. Withdrawals are paused for {overview.holdHours} hours as a
-          precaution.
+          {t(
+            'Two-step verification is on. Withdrawals are paused for {hours} hours as a precaution.',
+            { hours: overview.holdHours },
+          )}
         </Notice>
       )}
       {[start, enable, disable].map((m, i) =>
@@ -372,7 +400,7 @@ function AuthenticatorCard({ overview }: { overview: SecurityOverview }) {
             loading={disable.isPending}
             onClick={() => disable.mutate()}
           >
-            Turn off
+            {t('Turn off')}
           </Button>
         </div>
       ) : setup ? (
@@ -383,20 +411,26 @@ function AuthenticatorCard({ overview }: { overview: SecurityOverview }) {
             enable.mutate();
           }}
         >
-          <QrCode value={setup.uri} label="QR code to add your account to an authenticator app" />
+          <QrCode
+            value={setup.uri}
+            label={t('QR code to add your account to an authenticator app')}
+          />
           <div className="space-y-3 text-sm">
             <ol className="list-decimal space-y-1 ps-5 text-text-secondary">
-              <li>Open your authenticator app and add an account.</li>
-              <li>Scan the QR code, or type the key below if you cannot scan.</li>
-              <li>Enter the 6-digit code the app shows.</li>
+              <li>{t('Open your authenticator app and add an account.')}</li>
+              <li>{t('Scan the QR code, or type the key below if you cannot scan.')}</li>
+              <li>{t('Enter the 6-digit code the app shows.')}</li>
             </ol>
             <div>
-              <span className="text-xs text-text-muted">Setup key</span>
-              <p className="break-all font-mono text-sm">{groupSecret(setup.secret)}</p>
+              <span className="text-xs text-text-muted">{t('Setup key')}</span>
+              <p dir="ltr" className="break-all text-start font-mono text-sm">
+                {groupSecret(setup.secret)}
+              </p>
             </div>
-            <Field label="Code from the app" htmlFor="totp-code">
+            <Field label={t('Code from the app')} htmlFor="totp-code">
               <Input
                 id="totp-code"
+                dir="ltr"
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 maxLength={7}
@@ -414,10 +448,10 @@ function AuthenticatorCard({ overview }: { overview: SecurityOverview }) {
                 loading={enable.isPending}
                 disabled={code.trim().length < 6}
               >
-                Turn on
+                {t('Turn on')}
               </Button>
               <Button type="button" variant="ghost" size="md" onClick={() => setSetup(null)}>
-                Cancel
+                {t('Cancel')}
               </Button>
             </div>
           </div>
@@ -431,7 +465,7 @@ function AuthenticatorCard({ overview }: { overview: SecurityOverview }) {
             loading={start.isPending}
             onClick={() => start.mutate()}
           >
-            Set up
+            {t('Set up')}
           </Button>
         </div>
       )}
@@ -486,15 +520,18 @@ function PasskeysCard({ overview }: { overview: SecurityOverview }) {
     <Card className="p-5">
       <CardHeader
         icon={<KeyRound className="h-5 w-5" />}
-        title="Passkeys"
+        title={t('Passkeys')}
         status={<OnOff on={overview.passkeys > 0} />}
       >
-        Sign in with your fingerprint, face or device PIN instead of a code. A passkey cannot be
-        phished: it only works on this site.
+        {t(
+          'Sign in with your fingerprint, face or device PIN instead of a code. A passkey cannot be phished: it only works on this site.',
+        )}
       </CardHeader>
 
       {!overview.passkeysAvailable ? (
-        <p className="mt-4 text-sm text-text-muted">Passkeys are not available on this site.</p>
+        <p className="mt-4 text-sm text-text-muted">
+          {t('Passkeys are not available on this site.')}
+        </p>
       ) : (
         <>
           {codes && <RecoveryCodesReveal codes={codes} onDone={() => setCodes(null)} />}
@@ -515,23 +552,25 @@ function PasskeysCard({ overview }: { overview: SecurityOverview }) {
                 add.mutate();
               }}
             >
-              <Field label="Name (optional)" htmlFor="passkey-name">
+              <Field label={t('Name (optional)')} htmlFor="passkey-name">
                 <Input
                   id="passkey-name"
                   maxLength={60}
-                  placeholder="e.g. MacBook, iPhone"
+                  placeholder={t('e.g. MacBook, iPhone')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="h-9 w-56 text-sm"
                 />
               </Field>
               <Button type="submit" variant="primary" size="md" loading={add.isPending}>
-                Add a passkey
+                {t('Add a passkey')}
               </Button>
             </form>
           ) : (
             <p className="mt-4 text-sm text-text-muted">
-              This browser cannot create passkeys. Try a recent Chrome, Safari, Edge or Firefox.
+              {t(
+                'This browser cannot create passkeys. Try a recent Chrome, Safari, Edge or Firefox.',
+              )}
             </p>
           )}
         </>
@@ -574,7 +613,7 @@ function PasskeyRow({
           }}
         >
           <Input
-            aria-label="Passkey name"
+            aria-label={t('Passkey name')}
             maxLength={60}
             value={name}
             onChange={(e) => setName(e.target.value)}
@@ -582,21 +621,24 @@ function PasskeyRow({
             autoFocus
           />
           <Button type="submit" size="sm" variant="primary" loading={rename.isPending}>
-            Save
+            {t('Save')}
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
-            Cancel
+            {t('Cancel')}
           </Button>
         </form>
       ) : (
         <div className="min-w-0">
           <div className="flex items-center gap-2 font-medium">
-            {passkey.name || 'Passkey'}
-            {passkey.synced && <Chip>Synced</Chip>}
+            {/* The default name is ours to translate; a chosen one is the client's. */}
+            {!passkey.name || passkey.name === 'Passkey' ? t('Passkey') : passkey.name}
+            {passkey.synced && <Chip>{t('Synced')}</Chip>}
           </div>
           <div className="text-xs text-text-muted">
-            Added {formatDateTime(passkey.createdAt)} · Last used{' '}
-            {passkey.lastUsedAt ? formatDateTime(passkey.lastUsedAt) : 'never'}
+            {t('Added {added} · Last used {used}', {
+              added: formatDateTime(passkey.createdAt),
+              used: passkey.lastUsedAt ? formatDateTime(passkey.lastUsedAt) : t('never'),
+            })}
           </div>
         </div>
       )}
@@ -604,7 +646,7 @@ function PasskeyRow({
         <div className="flex items-center gap-2">
           {confirming ? (
             <>
-              <span className="text-xs text-text-secondary">Remove this passkey?</span>
+              <span className="text-xs text-text-secondary">{t('Remove this passkey?')}</span>
               <Button
                 type="button"
                 size="sm"
@@ -612,19 +654,19 @@ function PasskeyRow({
                 loading={remove.isPending}
                 onClick={() => remove.mutate()}
               >
-                Remove
+                {t('Remove')}
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-                Keep
+                {t('Keep')}
               </Button>
             </>
           ) : (
             <>
               <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(true)}>
-                Rename
+                {t('Rename')}
               </Button>
               <Button type="button" size="sm" variant="ghost" onClick={() => setConfirming(true)}>
-                Remove
+                {t('Remove')}
               </Button>
             </>
           )}
@@ -638,6 +680,9 @@ function PasskeyRow({
 }
 
 // ── Devices and sessions ───────────────────────────────────────────────────
+
+// The words below are English; they are translated where they are shown, and
+// the CSV export keeps them in English.
 
 const METHOD_TEXT: Record<string, string> = {
   password: 'Password',
@@ -673,9 +718,10 @@ function SessionsCard() {
 
   return (
     <Card className="p-5">
-      <CardHeader icon={<Monitor className="h-5 w-5" />} title="Devices signed in">
-        Every browser and app signed in to your account. Sign out any you do not recognise, then
-        change your password.
+      <CardHeader icon={<Monitor className="h-5 w-5" />} title={t('Devices signed in')}>
+        {t(
+          'Every browser and app signed in to your account. Sign out any you do not recognise, then change your password.',
+        )}
       </CardHeader>
       {sessions.isLoading && <LoadingState label="Loading devices…" />}
       {sessions.isError && <ErrorNotice error={sessions.error} className="mt-4" />}
@@ -702,7 +748,7 @@ function SessionsCard() {
             onClick={() => revokeOthers.mutate()}
           >
             <LogOut className="me-2 h-4 w-4" aria-hidden />
-            Sign out all other devices
+            {t('Sign out all other devices')}
           </Button>
         </div>
       )}
@@ -725,23 +771,25 @@ function SessionRow({
         <div className="flex items-center gap-2 font-medium">
           {session.device}
           {session.current && (
-            <Chip className="bg-[var(--positive-wash)] text-[var(--positive)]">This device</Chip>
+            <Chip className="bg-[var(--positive-wash)] text-[var(--positive)]">
+              {t('This device')}
+            </Chip>
           )}
         </div>
         <div className="text-xs text-text-muted">
-          {[
-            session.ip || null,
-            METHOD_TEXT[session.method] ?? session.method,
-            `signed in ${formatDateTime(session.createdAt)}`,
-            `last active ${formatDateTime(session.lastSeenAt)}`,
-          ]
-            .filter(Boolean)
-            .join(' · ')}
+          <Parts
+            parts={[
+              session.ip || null,
+              t(METHOD_TEXT[session.method] ?? session.method),
+              t('signed in {date}', { date: formatDateTime(session.createdAt) }),
+              t('last active {date}', { date: formatDateTime(session.lastSeenAt) }),
+            ]}
+          />
         </div>
       </div>
       {!session.current && (
         <Button type="button" size="sm" variant="ghost" loading={busy} onClick={onRevoke}>
-          Sign out
+          {t('Sign out')}
         </Button>
       )}
     </li>
@@ -801,20 +849,61 @@ const ACTION_TEXT: Record<string, string> = {
   partner_payout: 'partner payout',
 };
 
-function eventDetail(e: ActivityEvent): string {
+/** How a word or sentence is put into words: t() on screen, English in the CSV. */
+type Words = (text: string, vars?: Readonly<Record<string, string | number>>) => string;
+
+const english: Words = (text, vars) =>
+  vars
+    ? text.replace(/\{(\w+)\}/g, (match, name: string) =>
+        Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : match,
+      )
+    : text;
+
+const WRONG_TEXT: Record<string, string> = {
+  password: 'wrong password',
+  totp: 'wrong code',
+  recovery: 'wrong recovery',
+  passkey: 'wrong passkey',
+};
+
+/** English runs these words mid-sentence in lower case; other languages keep theirs as written. */
+function midSentence(text: string, words: Words): string {
+  return words === english || getLocale() === 'en' ? text.toLowerCase() : text;
+}
+
+// The CSV keeps English; on screen endpointLabel() gives the client's language.
+const ENDPOINT_CSV: Record<string, string> = {
+  wallet: 'Wallet',
+  external: 'Outside XFIV',
+  bonus: 'Bonus balance',
+  rebates: 'Partner rebates',
+  promotions: 'Promotion',
+};
+
+function endpointText(endpoint: string, words: Words): string {
+  if (words !== english) return endpointLabel(endpoint);
+  if (endpoint.startsWith('login:')) return `Account #${endpoint.slice(6)}`;
+  return ENDPOINT_CSV[endpoint] ?? endpoint;
+}
+
+function eventParts(e: ActivityEvent, words: Words): string[] {
   const d = e.detail;
   const str = (key: string) => (typeof d[key] === 'string' ? (d[key] as string) : null);
   const num = (key: string) => (typeof d[key] === 'number' ? (d[key] as number) : null);
   const parts: string[] = [];
   const action = str('action');
-  if (action) parts.push(ACTION_TEXT[action] ?? action);
+  if (action) parts.push(words(ACTION_TEXT[action] ?? action));
   const method = str('method');
-  if (method) parts.push(METHOD_TEXT[method] ?? method);
+  if (method) parts.push(words(METHOD_TEXT[method] ?? method));
   const reason = str('reason');
-  if (reason && e.kind === 'sign_in_failed')
-    parts.push(`wrong ${reason === 'totp' ? 'code' : reason}`);
+  if (reason && e.kind === 'sign_in_failed') {
+    const wrong = WRONG_TEXT[reason];
+    parts.push(wrong ? words(wrong) : words('wrong {reason}', { reason }));
+  }
   if (reason && e.kind === 'withdrawal_hold') {
-    parts.push(`after: ${(EVENT_TEXT[reason] ?? reason).toLowerCase()}`);
+    parts.push(
+      words('after: {event}', { event: midSentence(words(EVENT_TEXT[reason] ?? reason), words) }),
+    );
   }
   const passkey = str('passkey');
   if (passkey) parts.push(passkey);
@@ -824,12 +913,26 @@ function eventDetail(e: ActivityEvent): string {
   if (login !== null) parts.push(`#${login}`);
   const from = num('from');
   const to = num('to');
-  if (from !== null && to !== null) parts.push(`#${from} → #${to}`);
+  if (from !== null && to !== null)
+    parts.push(words('{from} → {to}', { from: `#${from}`, to: `#${to}` }));
   const source = str('source');
   const target = str('target');
-  if (source && target) parts.push(`${endpointLabel(source)} → ${endpointLabel(target)}`);
-  else if (source) parts.push(`from ${endpointLabel(source).toLowerCase()}`);
-  else if (target) parts.push(`to ${endpointLabel(target).toLowerCase()}`);
+  if (source && target) {
+    parts.push(
+      words('{from} → {to}', {
+        from: endpointText(source, words),
+        to: endpointText(target, words),
+      }),
+    );
+  } else if (source) {
+    parts.push(
+      words('from {endpoint}', { endpoint: midSentence(endpointText(source, words), words) }),
+    );
+  } else if (target) {
+    parts.push(
+      words('to {endpoint}', { endpoint: midSentence(endpointText(target, words), words) }),
+    );
+  }
   const last4 = str('last4');
   if (last4) parts.push(`•••• ${last4}`);
   const operation = str('operation');
@@ -837,13 +940,38 @@ function eventDetail(e: ActivityEvent): string {
   const phone = str('to');
   if (phone) parts.push(phone);
   const until = str('until');
-  if (until) parts.push(`until ${formatDateTime(until)}`);
+  if (until) parts.push(words('until {date}', { date: formatDateTime(until) }));
   const count = num('count');
-  if (count !== null) parts.push(`${count} device${count === 1 ? '' : 's'}`);
+  if (count !== null) {
+    parts.push(
+      count === 1 ? words('{n} device', { n: count }) : words('{n} devices', { n: count }),
+    );
+  }
   const remaining = num('remaining');
-  if (remaining !== null) parts.push(`${remaining} left`);
-  return parts.join(' · ');
+  if (remaining !== null) parts.push(words('{n} left', { n: remaining }));
+  return parts;
 }
+
+/**
+ * Pieces of detail separated by middle dots, each isolated so an address,
+ * an amount or an account number keeps its own direction in Persian and Arabic.
+ */
+function Parts({ parts }: { parts: ReadonlyArray<string | null> }) {
+  return (
+    <>
+      {parts
+        .filter((part): part is string => !!part)
+        .map((part, i) => (
+          <Fragment key={i}>
+            {i > 0 && ' · '}
+            <bdi>{part}</bdi>
+          </Fragment>
+        ))}
+    </>
+  );
+}
+
+const eventText = (e: ActivityEvent, words: Words) => words(EVENT_TEXT[e.kind] ?? e.kind);
 
 const ACTIVITY_COLUMNS: Column<ActivityEvent>[] = [
   {
@@ -858,13 +986,18 @@ const ACTIVITY_COLUMNS: Column<ActivityEvent>[] = [
     header: 'Event',
     cell: (e) => (
       <span className={e.kind.endsWith('_failed') ? 'text-[var(--negative)]' : undefined}>
-        {EVENT_TEXT[e.kind] ?? e.kind}
+        {eventText(e, t)}
       </span>
     ),
-    sortValue: (e) => EVENT_TEXT[e.kind] ?? e.kind,
-    csv: (e) => EVENT_TEXT[e.kind] ?? e.kind,
+    sortValue: (e) => eventText(e, t),
+    csv: (e) => eventText(e, english),
   },
-  { key: 'detail', header: 'Details', cell: eventDetail, csv: eventDetail },
+  {
+    key: 'detail',
+    header: 'Details',
+    cell: (e) => <Parts parts={eventParts(e, t)} />,
+    csv: (e) => eventParts(e, english).join(' · '),
+  },
   { key: 'device', header: 'Device', cell: (e) => e.device, csv: (e) => e.device },
   { key: 'ip', header: 'IP address', cell: (e) => e.ip || '—', csv: (e) => e.ip },
 ];
@@ -882,7 +1015,7 @@ function ActivityCard() {
         rows={activity.data}
         columns={ACTIVITY_COLUMNS}
         rowKey={(e) => String(e.id)}
-        searchText={(e) => `${EVENT_TEXT[e.kind] ?? e.kind} ${eventDetail(e)} ${e.device} ${e.ip}`}
+        searchText={(e) => `${eventText(e, t)} ${eventParts(e, t).join(' · ')} ${e.device} ${e.ip}`}
         isLoading={activity.isLoading}
         error={activity.error}
         onRetry={() => void activity.refetch()}

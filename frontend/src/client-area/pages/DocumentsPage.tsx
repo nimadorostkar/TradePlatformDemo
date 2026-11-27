@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, Download, FileText, Printer } from 'lucide-react';
-import { Button, EmptyState, ErrorState, LoadingState } from '@/components/ui/primitives';
+import { Button } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { TradingError } from '@/domain/common/errors';
-import type { Agreement } from '../api';
+import type { Agreement, StatementPeriod } from '../api';
 import {
   formatDateTime,
   formatSignedMoney,
@@ -18,11 +18,15 @@ import {
   useStatement,
   useStatements,
 } from '../hooks';
+import { intlLocale, t, useLocale } from '../i18n';
 import { ROUTES, useLinkClick } from '../router';
 import {
   Card,
   Chip,
+  EmptyState,
   ErrorNotice,
+  ErrorState,
+  LoadingState,
   Notice,
   PageHeader,
   Row,
@@ -72,15 +76,15 @@ function Agreements() {
               <FileText className="h-5 w-5 shrink-0 text-text-secondary" aria-hidden />
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{a.title}</span>
-                  <Chip>Version {a.version}</Chip>
-                  {!a.required && <Chip>Optional</Chip>}
+                  <span className="font-medium">{t(a.title)}</span>
+                  <Chip>{t('Version {version}', { version: a.version })}</Chip>
+                  {!a.required && <Chip>{t('Optional')}</Chip>}
                 </div>
-                <p className="mt-0.5 text-sm text-text-secondary">{a.summary}</p>
+                <p className="mt-0.5 text-sm text-text-secondary">{t(a.summary)}</p>
                 <AcceptanceText agreement={a} />
               </div>
               <Button type="button" size="md" onClick={() => setReading(a)}>
-                {a.upToDate ? 'Read' : 'Read and accept'}
+                {a.upToDate ? t('Read') : t('Read and accept')}
               </Button>
             </div>
           ))}
@@ -96,20 +100,31 @@ function AcceptanceText({ agreement: a }: { agreement: Agreement }) {
     return (
       <p className="mt-1 flex items-center gap-1.5 text-xs text-[var(--positive)]">
         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden />
-        You accepted version {a.accepted.version} on {formatDateTime(a.accepted.acceptedAt)}
+        {t('You accepted version {version} on {time}', {
+          version: a.accepted.version,
+          time: formatDateTime(a.accepted.acceptedAt),
+        })}
       </p>
     );
   }
   if (a.accepted) {
     return (
       <p className="mt-1 text-xs text-[var(--warning)]">
-        Version {a.version} replaces the version {a.accepted.version} you accepted on{' '}
-        {formatDateTime(a.accepted.acceptedAt)}. Please read it.
+        {t(
+          'Version {version} replaces the version {accepted} you accepted on {time}. Please read it.',
+          {
+            version: a.version,
+            accepted: a.accepted.version,
+            time: formatDateTime(a.accepted.acceptedAt),
+          },
+        )}
       </p>
     );
   }
   return (
-    <p className="mt-1 text-xs text-text-muted">Not accepted yet · in effect from {a.effective}</p>
+    <p className="mt-1 text-xs text-text-muted">
+      {t('Not accepted yet · in effect from {date}', { date: a.effective })}
+    </p>
   );
 }
 
@@ -117,6 +132,8 @@ function AgreementDialog({ agreement, onClose }: { agreement: Agreement; onClose
   const text = useAgreementText(agreement.id);
   const accept = useAcceptAgreement();
   const queryClient = useQueryClient();
+  // The legal text is English only: say so in the other languages.
+  const english = useLocale() === 'en';
   // The list can be older than the text: accept the version actually shown.
   const version = text.data?.agreement.version ?? agreement.version;
   const accepted = agreement.upToDate && agreement.accepted?.version === version;
@@ -129,15 +146,23 @@ function AgreementDialog({ agreement, onClose }: { agreement: Agreement; onClose
 
   return (
     <Modal
-      title={agreement.title}
+      title={t(agreement.title)}
       titleId="agreement-title"
       onClose={onClose}
       className="flex max-h-[85vh] max-w-2xl flex-col"
     >
       <div className="mt-1 text-xs text-text-muted">
-        Version {version} · in effect from {text.data?.agreement.effective ?? agreement.effective}
+        {t('Version {version} · in effect from {date}', {
+          version,
+          date: text.data?.agreement.effective ?? agreement.effective,
+        })}
       </div>
-      <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-1 text-sm leading-relaxed">
+      {!english && text.isSuccess && (
+        <p className="mt-2 text-xs text-text-muted">
+          {t('The agreement text is in English. The English version is the one that applies.')}
+        </p>
+      )}
+      <div className="mt-3 min-h-0 flex-1 overflow-y-auto pe-1 text-sm leading-relaxed">
         {text.isPending ? (
           <LoadingState label="Loading the text…" />
         ) : text.isError ? (
@@ -146,14 +171,14 @@ function AgreementDialog({ agreement, onClose }: { agreement: Agreement; onClose
           agreementBlocks(text.data.text).map((block, i) =>
             block.kind === 'template' ? (
               <Notice key={i} tone="info" className="mb-3">
-                <strong>Template text.</strong> {block.text}
+                <strong>{t('Template text.')}</strong> <bdi lang="en">{block.text}</bdi>
               </Notice>
             ) : block.kind === 'heading' ? (
-              <h3 key={i} className="mb-1 mt-4 font-semibold">
+              <h3 key={i} dir="ltr" lang="en" className="mb-1 mt-4 font-semibold">
                 {block.text}
               </h3>
             ) : (
-              <p key={i} className="mb-2">
+              <p key={i} dir="ltr" lang="en" className="mb-2">
                 {block.text}
               </p>
             ),
@@ -163,12 +188,12 @@ function AgreementDialog({ agreement, onClose }: { agreement: Agreement; onClose
       {accept.isError && <ErrorNotice error={accept.error} className="mt-3" />}
       {accept.isSuccess && (
         <Notice tone="success" className="mt-3">
-          Accepted. A record of it is kept with the version and time.
+          {t('Accepted. A record of it is kept with the version and time.')}
         </Notice>
       )}
       <div className="mt-4 flex justify-end gap-2">
         <Button type="button" size="md" onClick={onClose}>
-          Close
+          {t('Close')}
         </Button>
         {!accepted && !accept.isSuccess && (
           <Button
@@ -179,7 +204,7 @@ function AgreementDialog({ agreement, onClose }: { agreement: Agreement; onClose
             disabled={!text.isSuccess}
             onClick={() => accept.mutate({ id: agreement.id, version })}
           >
-            I have read and accept version {version}
+            {t('I have read and accept version {version}', { version })}
           </Button>
         )}
       </div>
@@ -236,7 +261,7 @@ function Statements() {
           <>
             <div className="flex flex-wrap items-end gap-3">
               <label className="text-sm">
-                <span className="mb-1 block text-xs text-text-secondary">Month</span>
+                <span className="mb-1 block text-xs text-text-secondary">{t('Month')}</span>
                 <Select
                   value={period}
                   onChange={(e) => setChosen(e.target.value)}
@@ -244,7 +269,7 @@ function Statements() {
                 >
                   {periods.map((p) => (
                     <option key={p.period} value={p.period}>
-                      {p.label}
+                      {monthLabel(p)}
                     </option>
                   ))}
                 </Select>
@@ -256,7 +281,7 @@ function Statements() {
                 loading={html.isPending}
               >
                 <Printer className="h-3.5 w-3.5" aria-hidden />
-                View and print
+                {t('View and print')}
               </Button>
               <Button
                 type="button"
@@ -265,7 +290,7 @@ function Statements() {
                 loading={csv.isPending}
               >
                 <Download className="h-3.5 w-3.5" aria-hidden />
-                Download CSV
+                {t('Download CSV')}
               </Button>
             </div>
             {(html.isError || csv.isError) && (
@@ -284,31 +309,38 @@ function Statements() {
                       className="rounded border border-[var(--border-default)] p-4"
                     >
                       <div className="mb-2 flex items-baseline justify-between gap-2">
-                        <span className="font-medium">{section.title}</span>
+                        <span className="font-medium">{t(section.title)}</span>
                         <span className="text-xs text-text-muted">
-                          {section.lines.length}{' '}
-                          {section.lines.length === 1 ? 'movement' : 'movements'}
+                          {section.lines.length === 1
+                            ? t('{n} movement', { n: section.lines.length })
+                            : t('{n} movements', { n: section.lines.length })}
                         </span>
                       </div>
                       <div className="space-y-1">
                         <Row
                           label="Opening balance"
-                          value={formatMoney(section.opening, statement.data.currency)}
+                          value={<bdi>{formatMoney(section.opening, statement.data.currency)}</bdi>}
                         />
                         <Row
                           label="Money in"
-                          value={formatSignedMoney(section.credits, statement.data.currency)}
+                          value={
+                            <bdi>{formatSignedMoney(section.credits, statement.data.currency)}</bdi>
+                          }
                         />
                         <Row
                           label="Money out"
-                          value={formatSignedMoney(
-                            -Math.abs(section.debits),
-                            statement.data.currency,
-                          )}
+                          value={
+                            <bdi>
+                              {formatSignedMoney(
+                                -Math.abs(section.debits),
+                                statement.data.currency,
+                              )}
+                            </bdi>
+                          }
                         />
                         <Row
                           label="Closing balance"
-                          value={formatMoney(section.closing, statement.data.currency)}
+                          value={<bdi>{formatMoney(section.closing, statement.data.currency)}</bdi>}
                         />
                       </div>
                     </div>
@@ -317,8 +349,9 @@ function Statements() {
               )}
             </div>
             <p className="mt-4 text-xs text-text-muted">
-              Months run in UTC. The printable statement lists every movement; the CSV opens in any
-              spreadsheet.
+              {t(
+                'Months run in UTC. The printable statement lists every movement; the CSV opens in any spreadsheet.',
+              )}
             </p>
           </>
         )}
@@ -344,24 +377,41 @@ function VerificationDocuments() {
         />
       ) : documents.data.length === 0 ? (
         <Card className="p-5 text-sm text-text-secondary">
-          You have not sent any documents yet.{' '}
+          {t('You have not sent any documents yet.')}{' '}
           <a
             href={ROUTES.verification}
             onClick={goVerify}
-            className="font-medium text-[var(--brand-primary)] hover:underline"
+            className="font-medium text-[var(--brand-text)] hover:underline"
           >
-            Go to verification
+            {t('Go to verification')}
           </a>
         </Card>
       ) : (
         <>
           <DocumentList documents={documents.data} showReview />
           <p className="mt-2 text-xs text-text-muted">
-            Your documents are stored encrypted. Each view uses a link that works for two minutes
-            and is recorded.
+            {t(
+              'Your documents are stored encrypted. Each view uses a link that works for two minutes and is recorded.',
+            )}
           </p>
         </>
       )}
     </section>
   );
+}
+
+/**
+ * A statement month for the list. The server names it in English; the other
+ * languages name the same Gregorian month (statements run by calendar month in UTC).
+ */
+function monthLabel(p: StatementPeriod): string {
+  const locale = intlLocale();
+  const [year, month] = p.period.split('-').map(Number);
+  if (!locale || !year || !month) return p.label;
+  return new Intl.DateTimeFormat(locale, {
+    calendar: 'gregory',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(Date.UTC(year, month - 1, 1));
 }
