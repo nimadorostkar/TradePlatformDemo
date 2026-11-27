@@ -26,6 +26,7 @@ package main
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -517,7 +518,7 @@ func main() {
 		}
 		var req struct{ CurrentPassword, NewPassword string }
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
-		err := users.ChangePassword(r.Context(), u.ID, req.CurrentPassword, req.NewPassword)
+		err := users.ChangePassword(r.Context(), u.ID, req.CurrentPassword, req.NewPassword, bearer(r))
 		switch {
 		case err == nil:
 			writeJSON(w, http.StatusOK, map[string]bool{"changed": true})
@@ -537,7 +538,7 @@ func main() {
 	// ── Admin (ADMIN_TOKEN): list users, enable/disable ──────────────────────
 	adminOnly := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			if adminToken == "" || bearer(r) != adminToken {
+			if adminToken == "" || subtle.ConstantTimeCompare([]byte(bearer(r)), []byte(adminToken)) != 1 {
 				w.WriteHeader(http.StatusNotFound)
 				return
 			}
@@ -626,9 +627,10 @@ func main() {
 		http.NotFound(w, r)
 	})
 
+	api := withRequestIDs(mux)
 	logged := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
-		mux.ServeHTTP(w, r)
+		api.ServeHTTP(w, r)
 	})
 	bookName := "memory only (set USERS_DSN or BROKER_STATE_FILE)"
 	if bookStore != nil {

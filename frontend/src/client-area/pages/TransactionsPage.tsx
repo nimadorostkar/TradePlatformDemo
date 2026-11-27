@@ -5,7 +5,7 @@ import { ErrorState, LoadingState } from '@/components/ui/primitives';
 import type { ClientTransaction } from '../api';
 import { formatDateTime, formatMoney, useTransactions } from '../hooks';
 import { Card, PageHeader, Segmented } from '../components/ui';
-import { errorMessage } from '../components/format';
+import { errorMessage, errorReference } from '../components/format';
 
 type Filter = 'all' | 'deposit' | 'withdrawal' | 'transfer';
 
@@ -55,6 +55,7 @@ export default function TransactionsPage() {
         <ErrorState
           title="Could not load transactions"
           description={errorMessage(transactions.error)}
+          reference={errorReference(transactions.error)}
           onRetry={() => void transactions.refetch()}
         />
       )}

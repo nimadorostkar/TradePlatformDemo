@@ -89,17 +89,21 @@ func TestUpdateProfileKYCAndPassword(t *testing.T) {
 		t.Fatalf("kyc = %s", got.KYCStatus)
 	}
 
-	if err := s.ChangePassword(ctx, u.ID, "wrong", "another-long-pw"); !errors.Is(err, errBadCredentials) {
+	_, other, _ := s.Authenticate(ctx, seedEmail, seedPassword) // a second device
+	if err := s.ChangePassword(ctx, u.ID, "wrong", "another-long-pw", token); !errors.Is(err, errBadCredentials) {
 		t.Fatalf("wrong current password → %v", err)
 	}
-	if err := s.ChangePassword(ctx, u.ID, seedPassword, "short"); !errors.Is(err, errInvalidInput) {
+	if err := s.ChangePassword(ctx, u.ID, seedPassword, "short", token); !errors.Is(err, errInvalidInput) {
 		t.Fatalf("short new password → %v", err)
 	}
-	if err := s.ChangePassword(ctx, u.ID, seedPassword, "another-long-pw"); err != nil {
+	if err := s.ChangePassword(ctx, u.ID, seedPassword, "another-long-pw", token); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := s.UserBySession(ctx, token); ok {
-		t.Fatal("old session survived a password change")
+	if _, ok := s.UserBySession(ctx, other); ok {
+		t.Fatal("another device's session survived a password change")
+	}
+	if _, ok := s.UserBySession(ctx, token); !ok {
+		t.Fatal("the session that changed the password was signed out")
 	}
 	if _, _, err := s.Authenticate(ctx, seedEmail, seedPassword); !errors.Is(err, errBadCredentials) {
 		t.Fatal("old password still works")

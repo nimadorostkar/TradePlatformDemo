@@ -4,8 +4,14 @@ import { ArrowRight } from 'lucide-react';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import { formatMoney, useAccounts, useClientAreaApi, useInvalidateMoney } from '../hooks';
 import { useSearchParam } from '../router';
-import { AccountSelect, Card, Notice, PageHeader, SectionTitle } from '../components/ui';
-import { errorMessage } from '../components/format';
+import {
+  AccountSelect,
+  Card,
+  ErrorNotice,
+  Notice,
+  PageHeader,
+  SectionTitle,
+} from '../components/ui';
 
 export default function TransferPage() {
   const api = useClientAreaApi();
@@ -117,7 +123,7 @@ export default function TransferPage() {
                   className="h-11 text-lg"
                 />
               </Field>
-              {transfer.isError && <Notice tone="error">{errorMessage(transfer.error)}</Notice>}
+              {transfer.isError && <ErrorNotice error={transfer.error} />}
               {last && <Notice tone="success">{last}</Notice>}
               <Button
                 type="submit"

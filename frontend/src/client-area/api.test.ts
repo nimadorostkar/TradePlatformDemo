@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TradingError } from '@/domain/common/errors';
 import { ClientAreaApi } from './api';
+import { errorReference } from './components/format';
 
 function api(response: { status: number; body?: unknown }, crmToken: string | null = 'crm-token') {
   const fetchImpl = vi.fn(
@@ -51,6 +52,18 @@ describe('ClientAreaApi', () => {
     const { api: signedOut, fetchImpl } = api({ status: 200, body: {} }, null);
     await expect(signedOut.me()).rejects.toBeInstanceOf(TradingError);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("carries the server's correlation ID as the error's reference", async () => {
+    const { api: client } = api({
+      status: 500,
+      body: { error: 'user store unavailable', correlationId: '0123456789abcdef' },
+    });
+    const error = await client.me().catch((e: unknown) => e);
+    expect(error).toMatchObject({ kind: 'unavailable', requestId: '0123456789abcdef' });
+    expect(errorReference(error)).toBe('0123456789abcdef');
+    // An error made in the browser has no server reference to quote.
+    expect(errorReference(new TradingError({ kind: 'network', message: 'offline' }))).toBeNull();
   });
 
   it('does not need a token for the public catalogue', async () => {

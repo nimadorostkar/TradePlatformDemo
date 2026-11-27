@@ -174,8 +174,12 @@ SSH_HOST=root@1.2.3.4 SSH_KEY=~/.ssh/key EDGE_PORT=8080 deploy/deploy.sh
 
 One Docker Compose project (`deploy/docker-compose.yml`) on a single public port:
 an nginx **edge** serving the SPA at `/` and proxying `/gateway/` (REST + WebSocket)
-and `/crm/` same-origin — the production layout — in front of the **frontend**
-(prebuilt SPA, unprivileged nginx), the Go **gateway** (distroless) and **demomarket**.
+and the CRM's `/crm/client-api/` and `/crm/admin/` same-origin — the production
+layout — in front of the **frontend** (prebuilt SPA, unprivileged nginx), the Go
+**gateway** (distroless) and **demomarket**. The simulator's MT5 Web API
+(`/api/*`, unauthenticated) answers only inside the Docker network: through the
+edge every other `/crm/` path is a 404, and the deploy's smoke test fails if it
+is not.
 
 - The terminal is built on the machine running the script; only `dist/` is
   shipped, so the host needs no Node toolchain.

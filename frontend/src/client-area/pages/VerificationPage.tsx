@@ -7,8 +7,8 @@ import { COUNTRIES } from '@/features/auth/countries';
 import type { VerificationStep } from '../api';
 import { formatMoney, paKeys, useClientAreaApi, useVerification } from '../hooks';
 import { ROUTES, useLinkClick } from '../router';
-import { Card, Notice, PageHeader, SectionTitle, Select } from '../components/ui';
-import { errorMessage } from '../components/format';
+import { Card, ErrorNotice, Notice, PageHeader, SectionTitle, Select } from '../components/ui';
+import { errorMessage, errorReference } from '../components/format';
 
 export default function VerificationPage() {
   const verification = useVerification();
@@ -20,6 +20,7 @@ export default function VerificationPage() {
       <ErrorState
         title="Could not load verification"
         description={verification.isError ? errorMessage(verification.error) : undefined}
+        reference={errorReference(verification.error)}
         onRetry={() => void verification.refetch()}
       />
     );
@@ -319,7 +320,7 @@ function IdentityStep({ step, locked }: { step: VerificationStep; locked: boolea
           />
         </Field>
       </div>
-      {submit.isError && <Notice tone="error">{errorMessage(submit.error)}</Notice>}
+      {submit.isError && <ErrorNotice error={submit.error} />}
       <Unlocks items={step.unlocks} />
       <Button type="submit" variant="primary" size="lg" loading={submit.isPending}>
         Submit for verification
@@ -445,7 +446,7 @@ function AddressStep({
           </Select>
         </Field>
       </div>
-      {submit.isError && <Notice tone="error">{errorMessage(submit.error)}</Notice>}
+      {submit.isError && <ErrorNotice error={submit.error} />}
       <Unlocks items={step.unlocks} />
       <Button type="submit" variant="primary" size="lg" loading={submit.isPending}>
         Confirm address

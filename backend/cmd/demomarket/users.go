@@ -173,9 +173,10 @@ type UserStore interface {
 	Register(ctx context.Context, email, password string, profile Profile) (*User, error)
 	// UpdateProfile replaces the user-editable fields and returns the record.
 	UpdateProfile(ctx context.Context, userID int64, profile Profile) (*User, error)
-	// ChangePassword requires the current password and revokes every other
-	// session of the user.
-	ChangePassword(ctx context.Context, userID int64, current, next string) error
+	// ChangePassword requires the current password and revokes every session
+	// of the user except keepToken's (the caller's own, so the device that
+	// made the change stays signed in).
+	ChangePassword(ctx context.Context, userID int64, current, next, keepToken string) error
 	SetKYC(ctx context.Context, userID int64, status string) error
 	// UserBySession resolves a CRM token; ok=false when unknown or expired.
 	UserBySession(ctx context.Context, token string) (*User, bool)
@@ -555,7 +556,7 @@ func (s *pgStore) UpdateProfile(ctx context.Context, userID int64, profile Profi
 	return u, err
 }
 
-func (s *pgStore) ChangePassword(ctx context.Context, userID int64, current, next string) error {
+func (s *pgStore) ChangePassword(ctx context.Context, userID int64, current, next, keepToken string) error {
 	if err := validatePassword(next); err != nil {
 		return err
 	}
@@ -573,9 +574,8 @@ func (s *pgStore) ChangePassword(ctx context.Context, userID int64, current, nex
 	if _, err := s.pool.Exec(ctx, `UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1`, userID, string(newHash)); err != nil {
 		return err
 	}
-	// Every other device is signed out; the caller's own session is
-	// re-established by the client with the new password.
-	_, _ = s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1`, userID)
+	// Every other device is signed out; the caller's session stays.
+	_, _ = s.pool.Exec(ctx, `DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2`, userID, hashToken(keepToken))
 	return nil
 }
 
@@ -789,7 +789,7 @@ func (s *memStore) UpdateProfile(_ context.Context, userID int64, profile Profil
 	return &copy, nil
 }
 
-func (s *memStore) ChangePassword(_ context.Context, userID int64, current, next string) error {
+func (s *memStore) ChangePassword(_ context.Context, userID int64, current, next, keepToken string) error {
 	if err := validatePassword(next); err != nil {
 		return err
 	}
@@ -808,8 +808,9 @@ func (s *memStore) ChangePassword(_ context.Context, userID int64, current, next
 	}
 	s.hashes[userID] = string(newHash)
 	s.users[userID].UpdatedAt = time.Now()
+	keep := hashToken(keepToken)
 	for h, se := range s.sessions {
-		if se.userID == userID {
+		if se.userID == userID && h != keep {
 			delete(s.sessions, h)
 		}
 	}

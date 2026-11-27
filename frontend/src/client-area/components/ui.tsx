@@ -2,7 +2,7 @@ import { forwardRef, type FormEvent, type ReactNode, type SelectHTMLAttributes }
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
 import type { ClientAccount } from '../api';
-import { accountLabel } from './format';
+import { accountLabel, errorMessage, errorReference } from './format';
 
 /** Page-level building blocks shared by the client-area pages. */
 
@@ -195,6 +195,21 @@ export function Notice({
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
       <div className="flex-1">{children}</div>
     </div>
+  );
+}
+
+/** An error notice for a failed request: the message, then its reference. */
+export function ErrorNotice({ error, className }: { error: unknown; className?: string }) {
+  const reference = errorReference(error);
+  return (
+    <Notice tone="error" className={className}>
+      {errorMessage(error)}
+      {reference ? (
+        <span className="mt-0.5 block font-mono text-[11px] opacity-80">
+          Reference: {reference}
+        </span>
+      ) : null}
+    </Notice>
   );
 }
 

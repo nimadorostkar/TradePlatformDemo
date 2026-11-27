@@ -236,10 +236,13 @@ export function LoadingState({ label = 'Loading…' }: { label?: string }) {
 export function ErrorState({
   title = 'Something went wrong',
   description,
+  reference,
   onRetry,
 }: {
   title?: string;
   description?: string;
+  /** The server's correlation ID, for the client to quote to support. */
+  reference?: string | null;
   onRetry?: () => void;
 }) {
   return (
@@ -247,6 +250,9 @@ export function ErrorState({
       <AlertTriangle className="h-5 w-5 text-[var(--warning)]" aria-hidden />
       <p className="text-sm text-text-primary">{title}</p>
       {description ? <p className="max-w-sm text-xs text-text-muted">{description}</p> : null}
+      {reference ? (
+        <p className="font-mono text-[11px] text-text-muted">Reference: {reference}</p>
+      ) : null}
       {onRetry ? (
         <Button size="xs" onClick={onRetry}>
           Try again

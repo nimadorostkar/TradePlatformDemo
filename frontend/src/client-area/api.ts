@@ -158,11 +158,21 @@ export class ClientAreaApi {
       body && typeof body === 'object' && typeof (body as { code?: unknown }).code === 'string'
         ? (body as { code: string }).code
         : `crm.${response.status}`;
+    // The server's reference for this request, shown under the message so a
+    // client can quote it to support.
+    const requestId =
+      response.headers.get('X-Request-Id') ??
+      (body &&
+      typeof body === 'object' &&
+      typeof (body as { correlationId?: unknown }).correlationId === 'string'
+        ? (body as { correlationId: string }).correlationId
+        : undefined);
     if (response.status === 401) {
       throw new TradingError({
         kind: 'unauthorized',
         message: 'Your session has expired. Please sign in again.',
         code: 'crm.401',
+        requestId,
       });
     }
     throw new TradingError({
@@ -176,6 +186,7 @@ export class ClientAreaApi {
           : 'unavailable',
       message: serverMessage ?? `The account service answered ${response.status}.`,
       code,
+      requestId,
       payload: body,
     });
   }

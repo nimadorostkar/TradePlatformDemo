@@ -2,7 +2,8 @@
 # ${CLIENT_AREA_HOST} only — see NGINX_ENVSUBST_FILTER in docker-compose.yml);
 # every other $variable below is nginx's own.
 
-# ── Shared routing: the SPA at /, the gateway at /gateway/, the CRM at /crm/ ─
+# ── Shared routing: the SPA at /, the gateway at /gateway/, the CRM's client
+# and admin APIs under /crm/ ─────────────────────────────────────────────────
 # (nginx has no macros; the three blocks repeat this deliberately so each
 # host can later point at a different frontend container.)
 
@@ -28,12 +29,27 @@ server {
     proxy_send_timeout 3600s;
     proxy_buffering off;
   }
-  location /crm/ {
+  # Only the client API (bearer-authenticated per user) and the admin API
+  # (ADMIN_TOKEN) leave the Docker network. Everything else under the CRM —
+  # above all the MT5 Web API emulation at /api/*, which has no authentication
+  # and can move balances and place trades — is for the gateway alone, which
+  # reaches demomarket:5199 directly.
+  location /crm/client-api/ {
     rewrite ^/crm/(.*)$ /$1 break;
     proxy_pass $crm;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
+  location /crm/admin/ {
+    rewrite ^/crm/(.*)$ /$1 break;
+    proxy_pass $crm;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
+  location /crm/ {
+    return 404;
   }
   location / {
     proxy_pass $frontend;
@@ -64,12 +80,27 @@ server {
     proxy_send_timeout 3600s;
     proxy_buffering off;
   }
-  location /crm/ {
+  # Only the client API (bearer-authenticated per user) and the admin API
+  # (ADMIN_TOKEN) leave the Docker network. Everything else under the CRM —
+  # above all the MT5 Web API emulation at /api/*, which has no authentication
+  # and can move balances and place trades — is for the gateway alone, which
+  # reaches demomarket:5199 directly.
+  location /crm/client-api/ {
     rewrite ^/crm/(.*)$ /$1 break;
     proxy_pass $crm;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
+  location /crm/admin/ {
+    rewrite ^/crm/(.*)$ /$1 break;
+    proxy_pass $crm;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
+  location /crm/ {
+    return 404;
   }
   location / {
     proxy_pass $frontend;
@@ -100,12 +131,27 @@ server {
     proxy_send_timeout 3600s;
     proxy_buffering off;
   }
-  location /crm/ {
+  # Only the client API (bearer-authenticated per user) and the admin API
+  # (ADMIN_TOKEN) leave the Docker network. Everything else under the CRM —
+  # above all the MT5 Web API emulation at /api/*, which has no authentication
+  # and can move balances and place trades — is for the gateway alone, which
+  # reaches demomarket:5199 directly.
+  location /crm/client-api/ {
     rewrite ^/crm/(.*)$ /$1 break;
     proxy_pass $crm;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
+  location /crm/admin/ {
+    rewrite ^/crm/(.*)$ /$1 break;
+    proxy_pass $crm;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
+  location /crm/ {
+    return 404;
   }
   location / {
     proxy_pass $frontend;

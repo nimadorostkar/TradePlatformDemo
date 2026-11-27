@@ -4,8 +4,7 @@ import { cn } from '@/components/ui/cn';
 import type { ClientAccount } from '../api';
 import { formatMoney, useAccounts } from '../hooks';
 import { useSearchParam } from '../router';
-import { AccountSelect, Card, Notice, Select } from './ui';
-import { errorMessage } from './format';
+import { AccountSelect, Card, ErrorNotice, Notice, Select } from './ui';
 
 /**
  * The shape shared by Deposit and Withdrawal: pick an account, a method
@@ -146,7 +145,7 @@ export function MoneyForm(props: MoneyFormProps) {
                 )}
               </div>
             </Field>
-            {props.error ? <Notice tone="error">{errorMessage(props.error)}</Notice> : null}
+            {props.error ? <ErrorNotice error={props.error} /> : null}
             {props.result}
             <Button
               type="submit"

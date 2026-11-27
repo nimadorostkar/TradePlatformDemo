@@ -28,6 +28,7 @@ import { ROUTES, navigate, terminalUrl } from '../router';
 import {
   Card,
   Chip,
+  ErrorNotice,
   KindBadge,
   Notice,
   PageHeader,
@@ -35,7 +36,7 @@ import {
   Segmented,
   Select,
 } from '../components/ui';
-import { errorMessage } from '../components/format';
+import { errorMessage, errorReference } from '../components/format';
 
 type SortKey = 'newest' | 'oldest' | 'balance';
 
@@ -102,6 +103,7 @@ export default function AccountsPage() {
         <ErrorState
           title="Could not load your accounts"
           description={errorMessage(accounts.error)}
+          reference={errorReference(accounts.error)}
           onRetry={() => void accounts.refetch()}
         />
       )}
@@ -357,7 +359,7 @@ function OpenAccountDialog({
             </Select>
           </Field>
         </div>
-        {open.isError && <Notice tone="error">{errorMessage(open.error)}</Notice>}
+        {open.isError && <ErrorNotice error={open.error} />}
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" size="md" onClick={onClose}>
             Cancel
@@ -458,7 +460,7 @@ function TradingPasswordDialog({
               required
             />
           </Field>
-          {change.isError && <Notice tone="error">{errorMessage(change.error)}</Notice>}
+          {change.isError && <ErrorNotice error={change.error} />}
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" size="md" onClick={onClose}>
               Cancel

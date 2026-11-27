@@ -163,6 +163,10 @@ docker ps -aq --filter 'name=^/[0-9a-f]{12}_tradeplatform-' | xargs -r docker rm
 EDGE_PORT='$EDGE_PORT' docker compose up -d --build --remove-orphans
 # edge/nginx.conf is bind-mounted: a changed file is not re-read until nginx
 # reloads, so an upstream rename would otherwise 502 until the next restart.
+# The host blocks are rendered from templates/ only when the container starts,
+# and a running edge is not recreated by `up`, so render them again first:
+# without this a changed hosts.conf.template never reaches nginx.
+docker compose exec -T edge /docker-entrypoint.d/20-envsubst-on-templates.sh >/dev/null
 docker compose exec -T edge nginx -c /etc/nginx/edge/nginx.conf -t >/dev/null \
   && docker compose exec -T edge nginx -c /etc/nginx/edge/nginx.conf -s reload
 docker image prune -f >/dev/null
@@ -172,7 +176,14 @@ REMOTE
 echo "▸ smoke test ${PUBLIC_ORIGIN}"
 for _ in $(seq 1 30); do curl -fsS "$PUBLIC_ORIGIN/healthz" >/dev/null 2>&1 && break; sleep 2; done
 curl -fsS "$PUBLIC_ORIGIN/healthz"; echo
+# The gateway turns ready only once its MT5 link to the freshly recreated
+# demomarket is back, a few seconds after the edge answers.
+for _ in $(seq 1 30); do curl -fsS "$PUBLIC_ORIGIN/gateway/readyz" >/dev/null 2>&1 && break; sleep 2; done
 curl -fsS "$PUBLIC_ORIGIN/gateway/readyz"; echo
+# The broker's MT5 Web API emulation is unauthenticated: it must answer only
+# inside the Docker network, never through the edge.
+code=$(curl -s -o /dev/null -w '%{http_code}' "$PUBLIC_ORIGIN/crm/api/symbol/list")
+[ "$code" = 404 ] && echo "broker API not public (/crm/api → 404)" || { echo "the broker's MT5 API is public: /crm/api → $code" >&2; exit 1; }
 code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
   "$PUBLIC_ORIGIN/gateway/api/Authentication/crmlogin" -d '{"email":"trader@example.com","password":"wrong"}')
 [ "$code" = 401 ] && echo "auth path OK (bad password → 401)" || { echo "unexpected crmlogin status $code" >&2; exit 1; }

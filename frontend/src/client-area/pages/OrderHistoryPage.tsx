@@ -6,7 +6,7 @@ import { formatDateTime } from '../hooks';
 import { AccountPeriodBar } from '../components/AccountPeriodBar';
 import { rangeFor, useAccountPeriod } from '../components/use-account-period';
 import { Card, PageHeader } from '../components/ui';
-import { errorMessage } from '../components/format';
+import { errorMessage, errorReference } from '../components/format';
 
 /** Every order that reached a final state, from the trading server. */
 export default function OrderHistoryPage() {
@@ -41,6 +41,7 @@ export default function OrderHistoryPage() {
         <ErrorState
           title="Could not load order history"
           description={errorMessage(history.error)}
+          reference={errorReference(history.error)}
           onRetry={() => void history.refetch()}
         />
       )}

@@ -4,8 +4,8 @@ import { Button, ErrorState, Field, Input, LoadingState } from '@/components/ui/
 import { COUNTRIES } from '@/features/auth/countries';
 import type { ClientUser } from '../api';
 import { formatDateTime, paKeys, useClientAreaApi, useMe } from '../hooks';
-import { Card, Notice, PageHeader, SectionTitle, Select } from '../components/ui';
-import { errorMessage } from '../components/format';
+import { Card, ErrorNotice, Notice, PageHeader, SectionTitle, Select } from '../components/ui';
+import { errorMessage, errorReference } from '../components/format';
 
 const LANGUAGES = [
   ['en', 'English'],
@@ -28,6 +28,7 @@ export default function SettingsPage() {
       <ErrorState
         title="Could not load your profile"
         description={me.isError ? errorMessage(me.error) : undefined}
+        reference={errorReference(me.error)}
         onRetry={() => void me.refetch()}
       />
     );
@@ -169,11 +170,7 @@ function ProfileForm({ user }: { user: ClientUser }) {
           </Select>
         </Field>
       </div>
-      {save.isError && (
-        <Notice tone="error" className="mt-4">
-          {errorMessage(save.error)}
-        </Notice>
-      )}
+      {save.isError && <ErrorNotice error={save.error} className="mt-4" />}
       {saved && (
         <Notice tone="success" className="mt-4">
           Profile saved.
@@ -279,11 +276,7 @@ function PasswordForm() {
           />
         </Field>
       </div>
-      {change.isError && (
-        <Notice tone="error" className="mt-4">
-          {errorMessage(change.error)}
-        </Notice>
-      )}
+      {change.isError && <ErrorNotice error={change.error} className="mt-4" />}
       {done && (
         <Notice tone="success" className="mt-4">
           Password changed. Other sessions have been signed out.

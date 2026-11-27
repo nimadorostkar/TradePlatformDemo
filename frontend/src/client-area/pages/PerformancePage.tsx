@@ -8,7 +8,7 @@ import { formatDateTime, formatMoney, formatSignedMoney } from '../hooks';
 import { AccountPeriodBar } from '../components/AccountPeriodBar';
 import { rangeFor, useAccountPeriod } from '../components/use-account-period';
 import { Card, PageHeader, SectionTitle, Stat } from '../components/ui';
-import { errorMessage } from '../components/format';
+import { errorMessage, errorReference } from '../components/format';
 
 /**
  * Trading performance from the broker's own deals: closed-trade P/L, win
@@ -46,6 +46,7 @@ export default function PerformancePage() {
         <ErrorState
           title="Could not load deals"
           description={errorMessage(deals.error)}
+          reference={errorReference(deals.error)}
           onRetry={() => void deals.refetch()}
         />
       )}
