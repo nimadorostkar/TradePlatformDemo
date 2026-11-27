@@ -6,6 +6,7 @@ import { financialRows, type FinancialRow } from '../../money';
 import { Segmented } from '../../components/ui';
 import { DataTable, type Column } from '../../components/DataTable';
 import { StatusPill } from '../../components/status';
+import { rowDetail, rowStage, rowTitle } from '../../api';
 
 type Filter = 'all' | 'deposit' | 'withdrawal' | 'transfer' | 'rewards';
 
@@ -42,17 +43,17 @@ const COLUMNS: Column<FinancialRow>[] = [
         <span className="inline-flex items-start gap-2">
           <Icon className="mt-0.5 h-4 w-4 shrink-0 text-text-muted" aria-hidden />
           <span>
-            <bdi>{r.title}</bdi>
+            <bdi>{rowTitle(r)}</bdi>
             {r.detail && (
               <span dir="auto" className="block text-xs text-text-muted">
-                {r.detail}
+                {rowDetail(r)}
               </span>
             )}
           </span>
         </span>
       );
     },
-    sortValue: (r) => r.title,
+    sortValue: (r) => rowTitle(r),
     csv: (r) => r.title,
   },
   {
@@ -89,7 +90,7 @@ const COLUMNS: Column<FinancialRow>[] = [
       <span className="inline-flex flex-col items-start gap-0.5">
         <StatusPill status={r.status} />
         {r.status === 'pending' && r.stage && (
-          <span className="text-2xs text-text-muted">{r.stage}</span>
+          <span className="text-2xs text-text-muted">{rowStage(r)}</span>
         )}
       </span>
     ),
@@ -99,7 +100,7 @@ const COLUMNS: Column<FinancialRow>[] = [
   {
     key: 'detail',
     header: 'Detail',
-    cell: (r) => r.detail,
+    cell: (r) => rowDetail(r),
     csv: (r) => r.detail,
     hidden: true,
   },
@@ -120,7 +121,9 @@ export function FinancialHistory() {
       rows={rows}
       columns={COLUMNS}
       rowKey={(r) => r.id}
-      searchText={(r) => `${r.title} ${r.reference} ${r.detail} ${r.status} ${r.stage}`}
+      searchText={(r) =>
+        `${rowTitle(r)} ${r.title} ${r.reference} ${rowDetail(r)} ${r.status} ${rowStage(r)}`
+      }
       isLoading={operations.isPending || transactions.isPending}
       error={operations.error ?? transactions.error}
       onRetry={() => {

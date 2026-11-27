@@ -266,6 +266,9 @@ func (k *kycService) mount(mux *http.ServeMux) {
 }
 
 func (k *kycService) upload(w http.ResponseWriter, r *http.Request, u *User) {
+	if k.c.sec.lockedDemo(w, u) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxDocumentBytes+256<<10)
 	mr, err := r.MultipartReader()
 	if err != nil {
@@ -630,26 +633,32 @@ func (k *kycService) decide(ctx context.Context, rv *KYCReview, status, reason, 
 	}
 	if k.c.sec != nil {
 		title, body := decisionText(out)
-		k.c.sec.notify(ctx, u, "account", title, body, "/verification")
+		k.c.sec.notifyPhrase(ctx, u, "account", title, body, "/verification")
 		k.c.sec.audit(nil, u.ID, "kyc_"+status, map[string]any{"step": out.Step, "review": out.ID, "by": by})
 	}
 	return out, nil
 }
 
-func decisionText(rv *KYCReview) (string, string) {
-	what := map[string]string{stepIdentity: "identity document", stepAddress: "proof of address"}[rv.Step]
+func decisionText(rv *KYCReview) (phrase, phrase) {
 	switch rv.Status {
 	case reviewApproved:
 		if rv.Step == stepIdentity {
-			return "Identity verified", "Your identity document was approved. Deposits up to 20,000 USD are unlocked."
+			return say("Identity verified"), say("Your identity document was approved. Deposits up to 20,000 USD are unlocked.")
 		}
-		return "Address verified", "Your proof of address was approved. Deposit limits are lifted."
+		return say("Address verified"), say("Your proof of address was approved. Deposit limits are lifted.")
 	case reviewRejected:
-		return "Your " + what + " was not accepted", rv.Reason + " Upload a new one on the Verification page."
+		title := map[string]phrase{
+			stepIdentity: say("Your identity document was not accepted"),
+			stepAddress:  say("Your proof of address was not accepted"),
+		}[rv.Step]
+		if title.Template == "" {
+			title = say("Your {document} was not accepted", "document", "") // a step without a document
+		}
+		return title, say("{reason} Upload a new one on the Verification page.", "reason", rv.Reason)
 	case reviewExpired:
-		return "Your identity document has expired", "Upload a document that is still valid to keep your verification."
+		return say("Your identity document has expired"), say("Upload a document that is still valid to keep your verification.")
 	}
-	return "Verification updated", ""
+	return say("Verification updated"), phrase{}
 }
 
 func (k *kycService) run(ctx context.Context) {

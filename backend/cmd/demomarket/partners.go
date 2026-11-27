@@ -73,12 +73,12 @@ func (s *partnerService) fail(w http.ResponseWriter, err error, what string) {
 	}
 }
 
-func (s *partnerService) notify(ctx context.Context, userID int64, category, title, body, link string) {
+func (s *partnerService) notify(ctx context.Context, userID int64, category string, title, body phrase, link string) {
 	if s.c.sec == nil {
 		return
 	}
 	if u, ok := s.users.UserByID(ctx, userID); ok {
-		s.c.sec.notify(ctx, u, category, title, body, link)
+		s.c.sec.notifyPhrase(ctx, u, category, title, body, link)
 	}
 }
 
@@ -352,7 +352,7 @@ func (s *partnerService) apply(w http.ResponseWriter, r *http.Request, u *User) 
 		return
 	}
 	s.c.audit(r, u.ID, "partner_applied", nil)
-	s.notify(r.Context(), u.ID, "partners", "Partner application received", "We will review your application and let you know the decision.", "/partnership")
+	s.notify(r.Context(), u.ID, "partners", say("Partner application received"), say("We will review your application and let you know the decision."), "/partnership")
 	s.write(w, http.StatusCreated, s.partnerDTO(p))
 }
 
@@ -391,8 +391,8 @@ func (s *partnerService) setPayout(w http.ResponseWriter, r *http.Request, u *Us
 		return
 	}
 	s.c.audit(r, u.ID, "partner_payout_changed", map[string]any{"payout": endpointText(payout)})
-	s.notify(ctx, u.ID, "security", "Partner rebates now go to your "+endpointText(payout),
-		"You changed where your partner rebates are paid. If this was not you, contact support straight away.", "/partnership")
+	s.notify(ctx, u.ID, "security", say("Partner rebates now go to your {endpoint}", "endpoint", endpointPhrase(payout)),
+		say("You changed where your partner rebates are paid. If this was not you, contact support straight away."), "/partnership")
 	s.write(w, http.StatusOK, s.partnerDTO(p))
 }
 
@@ -417,8 +417,8 @@ func (s *partnerService) recordReferral(ctx context.Context, clientID int64, cod
 		return
 	}
 	if added {
-		s.notify(ctx, p.UserID, "partners", "A new client joined through your link",
-			"Their trades on live accounts now earn you rebates.", "/partnership")
+		s.notify(ctx, p.UserID, "partners", say("A new client joined through your link"),
+			say("Their trades on live accounts now earn you rebates."), "/partnership")
 	}
 }
 
@@ -496,8 +496,9 @@ func (s *partnerService) pay(ctx context.Context, partnerID int64) error {
 		return err
 	}
 	if fresh {
-		s.notify(ctx, partnerID, "partners", "Partner rebates paid",
-			fmt.Sprintf("%s USD in partner rebates was paid to your %s (%s).", money(total), endpointText(landedIn(created)), opRef(created.ID)), "/partnership")
+		s.notify(ctx, partnerID, "partners", say("Partner rebates paid"),
+			say("{amount} USD in partner rebates was paid to your {endpoint} ({reference}).",
+				"amount", money(total), "endpoint", endpointPhrase(landedIn(created)), "reference", opRef(created.ID)), "/partnership")
 	}
 	return nil
 }
@@ -565,10 +566,10 @@ func (s *partnerService) mountAdmin(mux *http.ServeMux, adminOnly func(http.Hand
 			return
 		}
 		if p.Status == partnerApproved {
-			s.notify(r.Context(), id, "partners", "You are now a partner",
-				"Your referral link is ready on the Partnership page. Clients who register through it earn you rebates on every lot they trade.", "/partnership")
+			s.notify(r.Context(), id, "partners", say("You are now a partner"),
+				say("Your referral link is ready on the Partnership page. Clients who register through it earn you rebates on every lot they trade."), "/partnership")
 		} else {
-			s.notify(r.Context(), id, "partners", "Your partner application was not approved", reason, "/partnership")
+			s.notify(r.Context(), id, "partners", say("Your partner application was not approved"), say("{reason}", "reason", reason), "/partnership")
 		}
 		s.write(w, http.StatusOK, s.partnerDTO(p))
 	}))

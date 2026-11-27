@@ -8,6 +8,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"net/http"
@@ -91,7 +92,23 @@ CREATE TABLE IF NOT EXISTS notification_prefs (
   PRIMARY KEY (user_id, category)
 );
 CREATE INDEX IF NOT EXISTS notifications_unread ON notifications(user_id) WHERE read_at IS NULL;
+ALTER TABLE notifications
+  ADD COLUMN IF NOT EXISTS title_template TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS body_template  TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS vars           JSONB NOT NULL DEFAULT '{}';
 `
+
+const notificationColumns = `id, user_id, category, title, body, link, read_at, created_at, title_template, body_template, vars`
+
+func scanNotification(row pgx.Row) (Notification, error) {
+	var n Notification
+	var vars []byte
+	if err := row.Scan(&n.ID, &n.UserID, &n.Category, &n.Title, &n.Body, &n.Link, &n.ReadAt, &n.CreatedAt, &n.TitleTemplate, &n.BodyTemplate, &vars); err != nil {
+		return n, err
+	}
+	_ = json.Unmarshal(vars, &n.Vars)
+	return n, nil
+}
 
 // ── Postgres ────────────────────────────────────────────────────────────────
 
@@ -128,7 +145,7 @@ func (s *pgStore) NotificationPage(ctx context.Context, userID int64, q Notifica
 	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM notifications WHERE user_id = $1 AND read_at IS NULL`, userID).Scan(&unread); err != nil {
 		return nil, 0, err
 	}
-	rows, err := s.pool.Query(ctx, `SELECT id, user_id, category, title, body, link, read_at, created_at FROM notifications
+	rows, err := s.pool.Query(ctx, `SELECT `+notificationColumns+` FROM notifications
 		WHERE user_id = $1 AND ($2 = '' OR category = $2) AND (NOT $3 OR read_at IS NULL) AND ($4 = 0 OR id < $4)
 		ORDER BY id DESC LIMIT $5`, userID, q.Category, q.UnreadOnly, q.BeforeID, q.Limit)
 	if err != nil {
@@ -137,8 +154,8 @@ func (s *pgStore) NotificationPage(ctx context.Context, userID int64, q Notifica
 	defer rows.Close()
 	var out []Notification
 	for rows.Next() {
-		var n Notification
-		if err := rows.Scan(&n.ID, &n.UserID, &n.Category, &n.Title, &n.Body, &n.Link, &n.ReadAt, &n.CreatedAt); err != nil {
+		n, err := scanNotification(rows)
+		if err != nil {
 			return nil, 0, err
 		}
 		out = append(out, n)
@@ -198,8 +215,24 @@ func (s *memStore) NotificationPage(_ context.Context, userID int64, q Notificat
 // ── Sending ─────────────────────────────────────────────────────────────────
 
 // notify keeps a notification in the app and emails it, each as the
-// client's preferences for its category say.
+// client's preferences for its category say. The title and body are shown
+// as they are; notifyPhrase sends ones the client can translate.
 func (s *securityService) notify(ctx context.Context, u *User, category, title, body, link string) {
+	s.deliver(ctx, u, Notification{Category: category, Title: title, Body: body, Link: link})
+}
+
+// notifyPhrase is notify for a title and body built with values in them:
+// the English text is stored and emailed as with notify, and the
+// templates and values are kept for the client to translate (phrases.go).
+func (s *securityService) notifyPhrase(ctx context.Context, u *User, category string, title, body phrase, link string) {
+	s.deliver(ctx, u, Notification{
+		Category: category, Title: title.String(), Body: body.String(), Link: link,
+		TitleTemplate: title.Template, BodyTemplate: body.Template, Vars: mergeVars(title, body),
+	})
+}
+
+func (s *securityService) deliver(ctx context.Context, u *User, n Notification) {
+	category, title, body, link := n.Category, n.Title, n.Body, n.Link
 	saved, err := s.users.NotificationPrefs(ctx, u.ID)
 	if err != nil {
 		log.Printf("notify: preferences of user %d: %v", u.ID, err)
@@ -209,7 +242,8 @@ func (s *securityService) notify(ctx context.Context, u *User, category, title, 
 		p = NotificationPref{InApp: true}
 	}
 	if p.InApp {
-		if _, err := s.users.AddNotification(ctx, Notification{UserID: u.ID, Category: category, Title: title, Body: body, Link: link}); err != nil {
+		n.UserID = u.ID
+		if _, err := s.users.AddNotification(ctx, n); err != nil {
 			log.Printf("notify: user %d: %v", u.ID, err)
 		}
 	}
@@ -225,8 +259,13 @@ func (s *securityService) notify(ctx context.Context, u *User, category, title, 
 
 // ── Client routes ───────────────────────────────────────────────────────────
 
+// notificationDTO: titleTemplate, bodyTemplate and their shared vars come
+// with the English title and body when the notification has them.
 func notificationDTO(n Notification) map[string]any {
-	return map[string]any{"id": n.ID, "category": n.Category, "title": n.Title, "body": n.Body, "link": n.Link, "read": n.ReadAt != nil, "createdAt": n.CreatedAt}
+	m := map[string]any{"id": n.ID, "category": n.Category, "title": n.Title, "body": n.Body, "link": n.Link, "read": n.ReadAt != nil, "createdAt": n.CreatedAt}
+	templateFields(m, "title", n.TitleTemplate, n.Vars)
+	templateFields(m, "body", n.BodyTemplate, n.Vars)
+	return m
 }
 
 // notifications: GET /client-api/notifications?category=&unread=1&before=&limit=

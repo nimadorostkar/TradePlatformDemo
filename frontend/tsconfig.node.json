@@ -20,6 +20,6 @@
     "vitest.config.ts",
     "vitest.contract.config.ts",
     "playwright.config.ts",
-    "playwright.a11y.config.ts"
+    "playwright.stack.config.ts"
   ]
 }

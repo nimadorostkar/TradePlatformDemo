@@ -297,6 +297,11 @@ const arSecurity: Readonly<Record<string, string>> = {
     'أرسل حوالة بنكية مع ذكر رقمك المرجعي. يُضاف المبلغ إلى حسابك عند وصوله.',
   Instant: 'فوري',
   '1–3 business days': '1–3 أيام عمل',
+  // The shared demo account
+  'This is the shared demo account: anyone can sign in to it, so its sign-in, security and personal details are locked. Create your own account to try them.':
+    'هذا هو الحساب التجريبي المشترك: يمكن لأي شخص تسجيل الدخول إليه، لذا فإن إعدادات تسجيل الدخول والأمان والبيانات الشخصية مقفلة. أنشئ حسابك الخاص لتجربتها.',
+  "This is the shared demo account, so its sign-in, security and personal details can't be changed. Create your own account to try this.":
+    'هذا هو الحساب التجريبي المشترك، لذا لا يمكن تغيير إعدادات تسجيل الدخول والأمان والبيانات الشخصية. أنشئ حسابك الخاص لتجربة ذلك.',
 };
 
 export default arSecurity;

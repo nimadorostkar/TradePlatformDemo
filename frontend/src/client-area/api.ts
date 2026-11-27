@@ -1,6 +1,7 @@
 import { TradingError } from '@/domain/common/errors';
 import type { TokenStore } from '@/integrations/gateway/auth/token-store';
 import { parseStepUpChallenge, type StepUpChallenge, type StepUpMethod } from './step-up';
+import { getLocale, t } from './i18n';
 
 /**
  * The client area's CRM calls (demomarket's /client-api). Every request
@@ -9,6 +10,95 @@ import { parseStepUpChallenge, type StepUpChallenge, type StepUpMethod } from '.
  */
 
 export type AccountKind = 'real' | 'demo';
+
+/**
+ * Sentences the server builds with values in them (notifications, money
+ * operation titles, wallet entries, the points history) come in English with
+ * their English template and values beside them (backend
+ * cmd/demomarket/phrases.go), e.g. title 'Deposit to wallet', titleTemplate
+ * 'Deposit to {target}', vars { target: { template: 'wallet' } }.
+ *
+ * A value that is a string is shown as it is: an amount, a symbol, a name, a
+ * message someone wrote. A value that is a phrase of its own (a tier name,
+ * 'wallet', 'account {login}', '{n} hours') is translated before it is filled
+ * in. The templates are keys of i18n/<language>/messages.ts.
+ */
+export interface ServerPhrase {
+  template: string;
+  vars?: ServerVars;
+}
+
+export type ServerVars = Readonly<Record<string, string | ServerPhrase>>;
+
+/**
+ * The server's text in the client's language: the template translated and
+ * filled in. Without a template (an older row) or in English, the text as the
+ * server sent it.
+ */
+export function serverText(text: string, template?: string, vars?: ServerVars): string {
+  if (!template || getLocale() === 'en') return text;
+  return t(template, phraseValues(vars));
+}
+
+function phraseValues(vars: ServerVars | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(vars ?? {})) {
+    out[name] = typeof value === 'string' ? value : t(value.template, phraseValues(value.vars));
+  }
+  return out;
+}
+
+/** An operation's title in the client's language. */
+export function operationTitle(op: MoneyOperation): string {
+  return serverText(op.title, op.titleTemplate, op.vars);
+}
+
+/** What is happening to an operation now, in the client's language. */
+export function operationStage(op: MoneyOperation): string {
+  // 'Sent' on its own is the "sent date" column header elsewhere, so a sent
+  // withdrawal reads as its notification does. English shows 'Sent'.
+  if (op.stage === 'Sent' && getLocale() !== 'en') return t('Withdrawal sent');
+  return t(op.stage);
+}
+
+/** Why an operation failed: built with values (templated), or fixed words. */
+export function operationFailure(op: MoneyOperation): string {
+  return op.failureTemplate ? serverText(op.failure, op.failureTemplate, op.vars) : t(op.failure);
+}
+
+/** An operation's detail line in the history (as money.ts's), translated. */
+export function operationDetail(op: MoneyOperation): string {
+  if (op.failure) return operationFailure(op);
+  if (op.kind === 'withdrawal' && op.allocations.length > 0) {
+    return op.allocations.map((a) => `${a.amount.toFixed(2)} → ${t(a.label)}`).join(', ');
+  }
+  if (op.card) return t(op.card);
+  return '';
+}
+
+/**
+ * A history row's (money.ts FinancialRow) title, stage and detail in the
+ * client's language: an operation's from its template, a legacy
+ * transaction's as money.ts wrote it.
+ */
+interface HistoryRow {
+  title: string;
+  stage: string;
+  detail: string;
+  operation?: MoneyOperation;
+}
+
+export function rowTitle(row: HistoryRow): string {
+  return row.operation ? operationTitle(row.operation) : row.title;
+}
+
+export function rowStage(row: HistoryRow): string {
+  return row.operation ? operationStage(row.operation) : row.stage;
+}
+
+export function rowDetail(row: HistoryRow): string {
+  return row.operation ? operationDetail(row.operation) : row.detail;
+}
 
 export interface ClientAccount {
   login: string;
@@ -80,6 +170,10 @@ export interface MoneyOperation {
   title: string;
   /** What is happening now, in words. */
   stage: string;
+  /** The title's English template; a failure built with values has one too (see serverText). */
+  titleTemplate?: string;
+  failureTemplate?: string;
+  vars?: ServerVars;
   amount: number;
   fee: number;
   net: number;
@@ -111,6 +205,9 @@ export interface WalletEntry {
   createdAt: string;
   kind?: MoneyOperation['kind'];
   description?: string;
+  /** The description's English template and values (see serverText). */
+  descriptionTemplate?: string;
+  vars?: ServerVars;
 }
 
 export interface WalletSummary {
@@ -303,6 +400,10 @@ export interface PortalNotification {
   link: string;
   read: boolean;
   createdAt: string;
+  /** The English templates of title and body and their values (see serverText); absent on older ones. */
+  titleTemplate?: string;
+  bodyTemplate?: string;
+  vars?: ServerVars;
 }
 
 export interface NotificationPage {
@@ -482,6 +583,9 @@ export interface Promotion {
   /** Not yet taken: whether the client may, and why not. */
   eligible?: boolean;
   reason?: string;
+  /** The reason's English template and values (see serverText). */
+  reasonTemplate?: string;
+  vars?: ServerVars;
   /** Taken: when, under which terms version, and the bonus payment. */
   redeemedAt?: string;
   termsVersion?: string;
@@ -495,6 +599,9 @@ export interface PointsEntry {
   detail: string;
   deal: number;
   createdAt: string;
+  /** The detail's English template and values (see serverText); absent on older entries. */
+  detailTemplate?: string;
+  vars?: ServerVars;
 }
 
 export type RewardsView =
@@ -669,6 +776,8 @@ export interface ClientUser {
   verificationLevel: number;
   createdAt: string;
   mfaEnabled?: boolean;
+  /** The shared demo account (public password): its security settings are locked. */
+  sharedDemo?: boolean;
   /** Set while withdrawals are paused after a security change. */
   withdrawalsHeldUntil?: string | null;
 }

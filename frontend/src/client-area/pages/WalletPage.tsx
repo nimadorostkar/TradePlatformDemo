@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Landmark, Trash2 } from 'lucide-react';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import { cn } from '@/components/ui/cn';
-import type { BankAccount, WalletEntry } from '../api';
+import { serverText, type BankAccount, type WalletEntry } from '../api';
 import {
   formatDateTime,
   formatMoney,
@@ -191,6 +191,10 @@ const ACCOUNT_TEXT: Record<WalletEntry['account'], string> = {
   bonus: 'Bonus',
 };
 
+/** A ledger entry's description in the client's language. */
+const entryText = (e: WalletEntry) =>
+  serverText(e.description ?? '', e.descriptionTemplate, e.vars);
+
 const LEDGER_COLUMNS: Column<WalletEntry>[] = [
   {
     key: 'date',
@@ -204,8 +208,8 @@ const LEDGER_COLUMNS: Column<WalletEntry>[] = [
   {
     key: 'description',
     header: 'Description',
-    cell: (e) => e.description ?? e.reference,
-    sortValue: (e) => e.description ?? '',
+    cell: (e) => (e.description ? <bdi>{entryText(e)}</bdi> : e.reference),
+    sortValue: (e) => entryText(e),
     csv: (e) => e.description ?? '',
   },
   {
@@ -256,7 +260,7 @@ function Ledger({ entries, loading }: { entries: WalletEntry[] | undefined; load
         rows={entries}
         columns={LEDGER_COLUMNS}
         rowKey={(e) => String(e.id)}
-        searchText={(e) => `${e.description ?? ''} ${e.reference}`}
+        searchText={(e) => `${entryText(e)} ${e.description ?? ''} ${e.reference}`}
         isLoading={loading}
         loadingLabel="Loading the ledger…"
         emptyText="Nothing has moved through your wallet yet."
@@ -333,7 +337,7 @@ function BankRow({ bank }: { bank: BankAccount }) {
       <div className="text-xs text-text-muted">{bank.holder}</div>
       {bank.reason && (
         <p dir="auto" className="mt-1 text-xs text-text-secondary">
-          {bank.reason}
+          {t(bank.reason)}
         </p>
       )}
       {confirming ? (

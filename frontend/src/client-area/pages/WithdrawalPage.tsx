@@ -22,6 +22,29 @@ import { Card, ErrorNotice, Notice, PageHeader, Row, SectionTitle } from '../com
 import { t } from '../i18n';
 
 /**
+ * Where part of a withdrawal goes, as the server labels it: a card ("Card",
+ * the test card) or a bank account ("HSBC •••• 1234", or "Bank account
+ * •••• 1234" when it has no name). The server's own words are translated;
+ * a bank's name and the masked number stay as they are.
+ */
+function allocationLabel(label: string) {
+  const unnamedBank = /^Bank account( •••• \S+)$/.exec(label);
+  return unnamedBank ? t('Bank account') + unnamedBank[1] : t(label);
+}
+
+/** The preview's message when no verified bank account can take the rest. */
+const BANK_NEEDED =
+  '{amount} USD of this withdrawal goes to a bank account, and there is no verified bank account in your name yet. Add one under Wallet.';
+
+/** The preview's message in the current language when it is the one we know. */
+function previewMessage(message: string) {
+  const tail = BANK_NEEDED.replace('{amount}', '');
+  return message.endsWith(tail)
+    ? t(BANK_NEEDED, { amount: message.slice(0, -tail.length) })
+    : message;
+}
+
+/**
  * Withdrawal: from the wallet or a live account. The money goes back where
  * it came from (card deposits to the card, the rest to the client's own
  * verified bank account); the preview shows the split before anything is
@@ -186,7 +209,11 @@ export default function WithdrawalPage() {
                   </div>
                   <div className="space-y-1.5">
                     {preview.data.allocations.map((a) => (
-                      <Row key={a.label} label={a.label} value={formatMoney(a.amount)} />
+                      <Row
+                        key={a.label}
+                        label={allocationLabel(a.label)}
+                        value={formatMoney(a.amount)}
+                      />
                     ))}
                     {needsBank && (
                       <Row label="Your bank account" value={formatMoney(preview.data.bankAmount)} />
@@ -194,7 +221,7 @@ export default function WithdrawalPage() {
                   </div>
                   {needsBank && (
                     <Notice tone="info" className="mt-3">
-                      {preview.data.message}{' '}
+                      {previewMessage(preview.data.message ?? '')}{' '}
                       <a
                         href={ROUTES.wallet + '#bank-accounts'}
                         onClick={goWallet}

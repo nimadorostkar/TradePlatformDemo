@@ -418,7 +418,7 @@ function TicketThread({ detail, config }: { detail: TicketDetail; config: Suppor
         {messages.map((m) =>
           m.author === 'system' ? (
             <li key={m.id} className="text-center text-xs text-text-muted">
-              <bdi>{m.body}</bdi> · {formatDateTime(m.createdAt)}
+              <bdi>{t(m.body)}</bdi> · {formatDateTime(m.createdAt)}
             </li>
           ) : (
             <li
@@ -432,7 +432,11 @@ function TicketThread({ detail, config }: { detail: TicketDetail; config: Suppor
             >
               <div className="mb-1 text-xs text-text-secondary">
                 <span className="font-medium text-text-primary">
-                  {m.author === 'client' ? t('You') : m.authorName || t('Support team')}
+                  {m.author === 'client'
+                    ? t('You')
+                    : !m.authorName || m.authorName === 'Support team'
+                      ? t('Support team')
+                      : m.authorName}
                 </span>{' '}
                 · {formatDateTime(m.createdAt)}
               </div>
@@ -577,7 +581,10 @@ function HelpCentre({ config, onAsk }: { config: SupportConfig; onAsk: () => voi
     return config.faq.filter(
       (e) =>
         (!topic || e.topic === topic) &&
-        words.every((w) => `${e.question} ${e.answer}`.toLowerCase().includes(w)),
+        words.every((w) =>
+          // The English too, so a search in either language finds the answer.
+          [t(e.question), t(e.answer), e.question, e.answer].join(' ').toLowerCase().includes(w),
+        ),
     );
   }, [config.faq, topic, query]);
   return (
@@ -622,10 +629,10 @@ function HelpCentre({ config, onAsk }: { config: SupportConfig; onAsk: () => voi
                 className="cursor-pointer list-none text-sm font-medium marker:hidden"
                 dir="auto"
               >
-                {e.question}
+                {t(e.question)}
               </summary>
               <p className="mt-2 text-sm leading-relaxed text-text-secondary" dir="auto">
-                {e.answer}
+                {t(e.answer)}
               </p>
               {e.link && (
                 <a

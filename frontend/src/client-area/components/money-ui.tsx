@@ -1,7 +1,13 @@
 import { ExternalLink } from 'lucide-react';
 import { Button, Field, Input } from '@/components/ui/primitives';
 import { cn } from '@/components/ui/cn';
-import type { ClientAccount, MoneyOperation } from '../api';
+import {
+  operationFailure,
+  operationStage,
+  operationTitle,
+  type ClientAccount,
+  type MoneyOperation,
+} from '../api';
 import { formatDateTime, formatMoney, formatNumber } from '../hooks';
 import { endpointLabel, goToCheckout } from '../money';
 import { t } from '../i18n';
@@ -137,17 +143,17 @@ export function OperationCard({
       )}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">{op.title}</span>
+        <bdi className="font-medium">{operationTitle(op)}</bdi>
         <StatusPill status={op.status} />
         <span className="ms-auto font-mono text-xs text-text-muted">{op.reference}</span>
       </div>
-      <p className="mt-1 text-sm text-text-secondary">{op.stage}</p>
+      <p className="mt-1 text-sm text-text-secondary">{operationStage(op)}</p>
       <div className="mt-3 space-y-1.5">
         <Row label="Amount" value={formatMoney(op.amount, op.currency)} />
         {op.fee > 0 && <Row label="Fee" value={formatMoney(op.fee, op.currency)} />}
         {op.kind !== 'deposit' && <Row label="From" value={endpointLabel(op.source)} />}
         {op.kind !== 'withdrawal' && <Row label="To" value={endpointLabel(op.target)} />}
-        {op.card && <Row label="Paid with" value={op.card} />}
+        {op.card && <Row label="Paid with" value={t(op.card)} />}
         <Row label="Requested" value={formatDateTime(op.createdAt)} />
         {op.status === 'pending' && op.phase === 'review' && op.dueAt && (
           <Row label="Sent automatically after" value={formatDateTime(op.dueAt)} />
@@ -166,7 +172,7 @@ export function OperationCard({
       {op.wire && <WireInstructions wire={op.wire} amount={op.amount} />}
       {op.failure && (
         <Notice tone={failed ? 'error' : 'info'} className="mt-3">
-          {op.failure}
+          {operationFailure(op)}
         </Notice>
       )}
       {(op.checkoutPath || onCancel) && (

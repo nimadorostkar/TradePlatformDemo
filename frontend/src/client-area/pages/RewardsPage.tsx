@@ -5,7 +5,7 @@ import { Button, Field, Input } from '@/components/ui/primitives';
 import { Modal } from '@/components/ui/Modal';
 import { cn } from '@/components/ui/cn';
 import { TradingError } from '@/domain/common/errors';
-import type { PointsEntry, Promotion, RewardsView } from '../api';
+import { serverText, type PointsEntry, type Promotion, type RewardsView } from '../api';
 import {
   formatDateTime,
   formatMoney,
@@ -209,10 +209,10 @@ function PromotionCard({
         ) : null}
       </div>
       <h3 dir="auto" className="font-semibold">
-        {p.title}
+        {t(p.title)}
       </h3>
       <p dir="auto" className="mt-1 flex-1 text-sm text-text-secondary">
-        {p.description}
+        {t(p.description)}
       </p>
       <div className="mt-3 text-lg font-semibold tabular-nums">
         {t('{amount} bonus', { amount: formatMoney(p.bonus) })}
@@ -234,7 +234,9 @@ function PromotionCard({
         </Button>
       ) : (
         <p dir="auto" className="mt-3 text-xs text-text-muted">
-          {p.reason}
+          {p.reasonTemplate
+            ? serverText(p.reason ?? '', p.reasonTemplate, p.vars)
+            : t(p.reason ?? '')}
         </p>
       )}
     </Card>
@@ -302,7 +304,7 @@ function TermsDialog({
   });
   return (
     <Modal
-      title={promotion ? promotion.title : t('Promotion {code}', { code })}
+      title={promotion ? t(promotion.title) : t('Promotion {code}', { code })}
       titleId="promo-title"
       onClose={onClose}
       className="flex max-h-[85vh] max-w-2xl flex-col"
@@ -414,7 +416,10 @@ const HISTORY_COLUMNS: Column<PointsEntry>[] = [
   {
     key: 'detail',
     header: 'For',
-    cell: (e) => (e.reason === 'trade' ? t('Trade: {detail}', { detail: e.detail }) : e.detail),
+    cell: (e) => {
+      const detail = serverText(e.detail, e.detailTemplate, e.vars);
+      return e.reason === 'trade' ? t('Trade: {detail}', { detail }) : detail;
+    },
     csv: (e) => e.detail,
   },
   {

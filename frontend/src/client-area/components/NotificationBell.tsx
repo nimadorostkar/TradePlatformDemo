@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
-import type { PortalNotification } from '../api';
+import { serverText, type PortalNotification } from '../api';
 import { formatDateTime, useMarkNotificationsRead, useNotificationSummary } from '../hooks';
 import { ROUTES, navigate, portalLink, useLinkClick } from '../router';
 import { t } from '../i18n';
@@ -92,12 +92,12 @@ export function NotificationBell() {
                     />
                     <span className="min-w-0 flex-1">
                       <span className={cn('block text-sm', !n.read && 'font-semibold')} dir="auto">
-                        {n.title}
+                        {serverText(n.title, n.titleTemplate, n.vars)}
                         {!n.read && <span className="sr-only"> {t('(unread)')}</span>}
                       </span>
                       {n.body && (
                         <span className="line-clamp-2 block text-xs text-text-secondary" dir="auto">
-                          {n.body}
+                          {serverText(n.body, n.bodyTemplate, n.vars)}
                         </span>
                       )}
                       <span className="block text-2xs text-text-muted">

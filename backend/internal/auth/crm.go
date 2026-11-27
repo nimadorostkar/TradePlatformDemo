@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -232,10 +233,17 @@ type crmLoginRequest struct {
 	RememberMe *bool  `json:"rememberMe,omitempty"`
 }
 
-// crmLoginResponse extracts the access token from the CRM login reply.
+// crmLoginResponse extracts the access token from the CRM login reply. An
+// account with two-step verification gets no token here: the CRM asks for
+// the second factor instead, which only the client area's sign-in can give.
 type crmLoginResponse struct {
 	AccessToken string `json:"accessToken"`
+	MFARequired bool   `json:"mfaRequired"`
 }
+
+// ErrMFARequired is a right password for an account that also needs its
+// second factor, which this password-only sign-in cannot take.
+var ErrMFARequired = errors.New("crm login: second factor required")
 
 // crmAccount mirrors CRMRoot { login, typeId }.
 type crmAccount struct {
@@ -262,6 +270,9 @@ func (c *CRMClient) Login(ctx context.Context, email, password string, remember 
 	var lr crmLoginResponse
 	if err := json.Unmarshal(respBody, &lr); err != nil {
 		return "", fmt.Errorf("crm login decode: %w", err)
+	}
+	if lr.MFARequired {
+		return "", ErrMFARequired
 	}
 	return lr.AccessToken, nil
 }

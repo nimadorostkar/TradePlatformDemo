@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Lock } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
 import { Button } from '@/components/ui/primitives';
-import type { NotificationPreference, PortalNotification } from '../api';
+import { serverText, type NotificationPreference, type PortalNotification } from '../api';
 import {
   formatDateTime,
   paKeys,
@@ -124,7 +124,7 @@ function NotificationList() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className={cn('text-sm', !n.read && 'font-semibold')} dir="auto">
-                    {n.title}
+                    {serverText(n.title, n.titleTemplate, n.vars)}
                   </span>
                   <span className="text-2xs uppercase tracking-wide text-text-muted">
                     {t(CATEGORY_LABEL[n.category] ?? n.category)}
@@ -133,7 +133,7 @@ function NotificationList() {
                 </div>
                 {n.body && (
                   <p className="mt-0.5 whitespace-pre-line text-sm text-text-secondary" dir="auto">
-                    {n.body}
+                    {serverText(n.body, n.bodyTemplate, n.vars)}
                   </p>
                 )}
                 <div className="mt-1 text-xs text-text-muted">{formatDateTime(n.createdAt)}</div>
@@ -150,7 +150,9 @@ function NotificationList() {
                     size="sm"
                     variant="ghost"
                     onClick={() => markRead.mutate([n.id])}
-                    aria-label={t('Mark read: {title}', { title: n.title })}
+                    aria-label={t('Mark read: {title}', {
+                      title: serverText(n.title, n.titleTemplate, n.vars),
+                    })}
                   >
                     {t('Mark read')}
                   </Button>

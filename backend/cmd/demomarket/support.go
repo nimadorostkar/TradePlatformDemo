@@ -503,7 +503,8 @@ func (s *supportService) mountAdmin(mux *http.ServeMux, adminOnly func(http.Hand
 		}
 		s.c.audit(r, u.ID, "support_ticket_answered", map[string]any{"ticket": t.ID, "by": "staff"})
 		if s.c.sec != nil {
-			s.c.sec.notify(r.Context(), u, "support", "Reply to your request "+ticketReference(t.ID), preview(body, 160), fmt.Sprintf("/support?ticket=%d", t.ID))
+			s.c.sec.notifyPhrase(r.Context(), u, "support", say("Reply to your request {reference}", "reference", ticketReference(t.ID)),
+				say("{message}", "message", preview(body, 160)), fmt.Sprintf("/support?ticket=%d", t.ID))
 		}
 		s.writeStaff(w, r, t, u)
 	}))
@@ -534,8 +535,8 @@ func (s *supportService) mountAdmin(mux *http.ServeMux, adminOnly func(http.Hand
 		}
 		s.c.audit(r, u.ID, "support_ticket_closed", map[string]any{"ticket": t.ID, "by": "staff"})
 		if s.c.sec != nil {
-			s.c.sec.notify(r.Context(), u, "support", "Your request "+ticketReference(t.ID)+" was closed",
-				"Tell us how we did: you can rate the help you got.", fmt.Sprintf("/support?ticket=%d", t.ID))
+			s.c.sec.notifyPhrase(r.Context(), u, "support", say("Your request {reference} was closed", "reference", ticketReference(t.ID)),
+				say("Tell us how we did: you can rate the help you got."), fmt.Sprintf("/support?ticket=%d", t.ID))
 		}
 		s.writeStaff(w, r, t, u)
 	}))

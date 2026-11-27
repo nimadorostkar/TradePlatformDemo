@@ -302,6 +302,11 @@ const faSecurity: Readonly<Record<string, string>> = {
     'با ذکر شناسه پرداخت خود، حواله بانکی ارسال کنید. پس از رسیدن وجه، به حساب شما واریز می‌شود.',
   Instant: 'فوری',
   '1–3 business days': '1 تا 3 روز کاری',
+  // The shared demo account
+  'This is the shared demo account: anyone can sign in to it, so its sign-in, security and personal details are locked. Create your own account to try them.':
+    'این حساب دموی مشترک است و همه می‌توانند وارد آن شوند؛ بنابراین تنظیمات ورود، امنیت و اطلاعات شخصی آن قفل است. برای امتحان این بخش‌ها، حساب خودتان را بسازید.',
+  "This is the shared demo account, so its sign-in, security and personal details can't be changed. Create your own account to try this.":
+    'این حساب دموی مشترک است، بنابراین تنظیمات ورود، امنیت و اطلاعات شخصی آن قابل تغییر نیست. برای امتحان این مورد، حساب خودتان را بسازید.',
 };
 
 export default faSecurity;

@@ -1,14 +1,18 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { ROOT, signIn } from './stack';
 
 /**
  * axe on every client-area page, in English and Persian and in the dark
- * theme (see playwright.a11y.config.ts for how to run it). Each page must
- * have no WCAG 2.2 A or AA violation.
+ * theme (see playwright.stack.config.ts for how to run it: npm run
+ * test:a11y). Each page must have no WCAG 2.2 A or AA violation.
+ *
+ * Unlike the other stack specs this one signs in as the local seed client,
+ * because the pages need its real data (accounts, history, documents) to
+ * render everything axe should see. It changes only the seed's language,
+ * and puts English back when it is done.
  */
 
-/** The client area's path on the dev server; '' when it is served at the root. */
-const ROOT = process.env.A11Y_ROOT ?? '/pa';
 /** The local seed client (backend/cmd/demomarket/users.go). */
 const EMAIL = process.env.A11Y_EMAIL ?? 'trader@example.com';
 const PASSWORD = process.env.A11Y_PASSWORD ?? 'correct-password';
@@ -36,14 +40,6 @@ const PAGES = [
   '/notifications',
   '/education',
 ];
-
-async function signIn(page: Page) {
-  await page.goto(`${ROOT}/dashboard`);
-  await page.getByLabel('Email').fill(EMAIL);
-  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.locator('main h1')).toBeVisible({ timeout: 30_000 });
-}
 
 /** Saves the Profile language and waits for the client area to switch. */
 async function setLanguage(page: Page, language: 'en' | 'fa' | 'ar') {
@@ -82,7 +78,7 @@ const RUNS = [
 for (const { language, theme } of RUNS) {
   test(`client area has no WCAG 2.2 AA violations (${language}, ${theme})`, async ({ page }) => {
     await page.addInitScript((value) => localStorage.setItem('pa.theme', value), theme);
-    await signIn(page);
+    await signIn(page, EMAIL, PASSWORD);
     await setLanguage(page, language);
     const found: Record<string, ReturnType<typeof report>> = {};
     try {

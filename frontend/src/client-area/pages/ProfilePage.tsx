@@ -13,6 +13,7 @@ import {
   PageHeader,
   SectionTitle,
   Select,
+  SharedDemoNotice,
 } from '../components/ui';
 import { Masked } from '../components/status';
 import { ROUTES, useLinkClick } from '../router';
@@ -60,6 +61,7 @@ export default function ProfilePage() {
         title="Profile"
         description="Your personal and contact details, language and time zone."
       />
+      <SharedDemoNotice shared={me.data.sharedDemo} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
           <ProfileForm user={me.data} />

@@ -86,6 +86,11 @@ type Notification struct {
 	Link      string
 	ReadAt    *time.Time
 	CreatedAt time.Time
+	// The English templates of Title and Body and the values they share,
+	// for the client to translate (phrases.go); empty on older rows.
+	TitleTemplate string
+	BodyTemplate  string
+	Vars          map[string]any
 }
 
 type SecurityStore interface {
@@ -506,8 +511,16 @@ func (s *pgStore) AuditEvents(ctx context.Context, userID int64, limit int) ([]A
 }
 
 func (s *pgStore) AddNotification(ctx context.Context, n Notification) (*Notification, error) {
-	err := s.pool.QueryRow(ctx, `INSERT INTO notifications (user_id, category, title, body, link) VALUES ($1,$2,$3,$4,$5) RETURNING id, created_at`,
-		n.UserID, n.Category, n.Title, n.Body, n.Link).Scan(&n.ID, &n.CreatedAt)
+	vars, err := json.Marshal(n.Vars)
+	if err != nil {
+		return nil, err
+	}
+	if n.Vars == nil {
+		vars = []byte("{}")
+	}
+	err = s.pool.QueryRow(ctx, `INSERT INTO notifications (user_id, category, title, body, link, title_template, body_template, vars)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id, created_at`,
+		n.UserID, n.Category, n.Title, n.Body, n.Link, n.TitleTemplate, n.BodyTemplate, string(vars)).Scan(&n.ID, &n.CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -515,15 +528,15 @@ func (s *pgStore) AddNotification(ctx context.Context, n Notification) (*Notific
 }
 
 func (s *pgStore) Notifications(ctx context.Context, userID int64, limit int) ([]Notification, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, user_id, category, title, body, link, read_at, created_at FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT $2`, userID, limit)
+	rows, err := s.pool.Query(ctx, `SELECT `+notificationColumns+` FROM notifications WHERE user_id = $1 ORDER BY id DESC LIMIT $2`, userID, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Notification
 	for rows.Next() {
-		var n Notification
-		if err := rows.Scan(&n.ID, &n.UserID, &n.Category, &n.Title, &n.Body, &n.Link, &n.ReadAt, &n.CreatedAt); err != nil {
+		n, err := scanNotification(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, n)

@@ -10,6 +10,7 @@ import {
   paKeys,
   useClientAreaApi,
   useInvalidateSecurity,
+  useMe,
   useSecurity,
 } from '../hooks';
 import {
@@ -21,6 +22,7 @@ import {
   Notice,
   PageHeader,
   SectionTitle,
+  SharedDemoNotice,
 } from '../components/ui';
 import { DataTable, type Column } from '../components/DataTable';
 import { QrCode } from '../components/QrCode';
@@ -37,12 +39,14 @@ import { getLocale, t } from '../i18n';
  */
 export default function SecurityPage() {
   const security = useSecurity();
+  const me = useMe();
   return (
     <>
       <PageHeader
         title="Security"
         description="How you sign in, the devices signed in to your account, and what happened on it recently."
       />
+      <SharedDemoNotice shared={me.data?.sharedDemo} />
       <div className="space-y-6">
         {security.isLoading ? (
           <LoadingState label="Loading your security settings…" />

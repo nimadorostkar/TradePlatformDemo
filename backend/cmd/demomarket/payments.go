@@ -363,7 +363,9 @@ func (p *payments) mount(mux *http.ServeMux, c *clientArea) {
 		case http.MethodGet:
 			p.bankAccounts(w, r, u)
 		case http.MethodPost:
-			p.addBankAccount(w, r, u)
+			if !p.sec.lockedDemo(w, u) {
+				p.addBankAccount(w, r, u)
+			}
 		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 		}
@@ -476,7 +478,9 @@ func (p *payments) wallet(w http.ResponseWriter, r *http.Request, u *User) {
 		row := map[string]any{"id": e.ID, "opId": e.OpID, "reference": opRef(e.OpID), "account": e.Account, "amount": major(e.Amount), "currency": e.Currency, "createdAt": e.Created}
 		if op, ok := byID[e.OpID]; ok {
 			row["kind"] = op.Kind
-			row["description"] = entryText(op, e, backToWallet[[2]int64{e.OpID, e.Created.UnixMicro()}])
+			text := entryPhrase(op, e, backToWallet[[2]int64{e.OpID, e.Created.UnixMicro()}])
+			row["description"] = text.String()
+			templateFields(row, "description", text.Template, text.Vars)
 		}
 		rows = append(rows, row)
 	}
@@ -486,48 +490,55 @@ func (p *payments) wallet(w http.ResponseWriter, r *http.Request, u *User) {
 	})
 }
 
-func endpointText(ref string) string {
+func endpointText(ref string) string { return endpointPhrase(ref).String() }
+
+// endpointPhrase names where money moves from or to: "wallet", "account
+// 100001", or the ledger's own name for anything else.
+func endpointPhrase(ref string) phrase {
 	switch {
 	case ref == ledgerWallet:
-		return "wallet"
+		return say("wallet")
 	case strings.HasPrefix(ref, "login:"):
-		return "account " + strings.TrimPrefix(ref, "login:")
+		return say("account {login}", "login", strings.TrimPrefix(ref, "login:"))
 	}
-	return ref
+	return say("{endpoint}", "endpoint", ref)
 }
 
-func entryText(op *MoneyOp, e LedgerEntry, released bool) string {
+// entryPhrase describes a wallet ledger entry by its operation's title.
+func entryPhrase(op *MoneyOp, e LedgerEntry, released bool) phrase {
 	switch {
 	case e.Account == ledgerHold && e.Amount > 0:
-		return "Held for " + opTitle(op)
+		return say("Held for {operation}", "operation", opPhrase(op))
 	case e.Account == ledgerHold && released:
-		return "Hold released: " + opTitle(op)
+		return say("Hold released: {operation}", "operation", opPhrase(op))
 	case e.Account == ledgerHold && op.Kind == "withdrawal":
-		return "Paid out: " + opTitle(op)
+		return say("Paid out: {operation}", "operation", opPhrase(op))
 	case e.Account == ledgerHold:
-		return "Completed: " + opTitle(op)
+		return say("Completed: {operation}", "operation", opPhrase(op))
 	}
-	return opTitle(op)
+	return opPhrase(op)
 }
 
-func opTitle(op *MoneyOp) string {
+func opTitle(op *MoneyOp) string { return opPhrase(op).String() }
+
+func opPhrase(op *MoneyOp) phrase {
 	switch op.Kind {
 	case "deposit":
 		if op.Method == "demo" {
-			return "Demo top-up to " + endpointText(op.Target)
+			return say("Demo top-up to {target}", "target", endpointPhrase(op.Target))
 		}
-		return "Deposit to " + endpointText(op.Target)
+		return say("Deposit to {target}", "target", endpointPhrase(op.Target))
 	case "withdrawal":
-		return "Withdrawal from " + endpointText(op.Source)
+		return say("Withdrawal from {source}", "source", endpointPhrase(op.Source))
 	case "rebate":
-		return "Partner rebate to " + endpointText(op.Target)
+		return say("Partner rebate to {target}", "target", endpointPhrase(op.Target))
 	case "bonus":
 		if code, ok := op.Detail["promo"].(string); ok {
-			return "Promotion bonus (" + code + ")"
+			return say("Promotion bonus ({code})", "code", code)
 		}
-		return "Promotion bonus"
+		return say("Promotion bonus")
 	}
-	return "Transfer from " + endpointText(op.Source) + " to " + endpointText(op.Target)
+	return say("Transfer from {source} to {target}", "source", endpointPhrase(op.Source), "target", endpointPhrase(op.Target))
 }
 
 func (p *payments) methods(w http.ResponseWriter, r *http.Request, u *User) {
@@ -585,15 +596,32 @@ func (p *payments) operation(w http.ResponseWriter, r *http.Request, u *User) {
 	p.write(w, http.StatusOK, p.opDTO(op))
 }
 
+// opDTO: the title comes with titleTemplate, and a failure built with values
+// with failureTemplate, sharing one vars, for the client to translate. The
+// stage and other failures are fixed words the client looks up as they are.
 func (p *payments) opDTO(op *MoneyOp) map[string]any {
+	title := opPhrase(op)
 	m := map[string]any{
 		"id": op.ID, "reference": opRef(op.ID), "kind": op.Kind, "status": op.Status, "phase": op.Phase,
-		"title": opTitle(op), "stage": p.stageText(op),
+		"title": title.String(), "stage": p.stageText(op),
 		"amount": major(op.Amount), "fee": major(op.Fee), "net": major(op.Amount - op.Fee), "currency": op.Currency,
 		"method": op.Method, "source": op.Source, "target": op.Target, "virtual": op.Virtual,
 		"failure": op.Failure, "createdAt": op.Created, "updatedAt": op.Updated, "dueAt": op.DueAt,
 		"allocations": allocationsDTO(op),
 	}
+	vars := map[string]any{}
+	for k, v := range title.Vars {
+		vars[k] = v
+	}
+	if failure, _ := op.Detail["failureTemplate"].(string); failure != "" && op.Failure != "" {
+		m["failureTemplate"] = failure
+		if fv, ok := op.Detail["failureVars"].(map[string]any); ok {
+			for k, v := range fv {
+				vars[k] = v
+			}
+		}
+	}
+	templateFields(m, "title", title.Template, vars)
 	if card, ok := op.Detail["card"].(string); ok {
 		m["card"] = card
 	}
@@ -653,6 +681,18 @@ func (p *payments) advance(ctx context.Context, op *MoneyOp, ch opChange) (*Mone
 		return next, nil
 	}
 	return next, err
+}
+
+// withFailure gives a change a failure built with values in it, keeping its
+// template and values in the detail so opDTO can send them for the client
+// to translate. A fixed failure the client looks up as it is.
+func withFailure(ch opChange, text phrase) opChange {
+	ch.Failure = strp(text.String())
+	if ch.Detail == nil {
+		ch.Detail = map[string]any{}
+	}
+	ch.Detail["failureTemplate"], ch.Detail["failureVars"] = text.Template, text.Vars
+	return ch
 }
 
 func (p *payments) failOp(ctx context.Context, op *MoneyOp, cause error, entries []LedgerEntry) (*MoneyOp, error) {
@@ -722,8 +762,12 @@ func (p *payments) brokerPhase(ctx context.Context, op *MoneyOp, apply bool) (*M
 		t, err := p.brokerStep(op, dst, net, "in", apply)
 		if err != nil {
 			// The money is the client's either way: it lands in the wallet.
-			return p.advance(ctx, op, opChange{Status: opApplied, Entries: move(ledgerHold, ledgerWallet, net),
-				Failure: strp(friendly(err) + " The " + map[string]string{"deposit": "deposit", "rebate": "rebate"}[op.Kind] + " was credited to your wallet instead."), Detail: map[string]any{"landedIn": ledgerWallet}})
+			instead := map[string]string{
+				"deposit": "{cause} The deposit was credited to your wallet instead.",
+				"rebate":  "{cause} The rebate was credited to your wallet instead.",
+			}[op.Kind]
+			return p.advance(ctx, op, withFailure(opChange{Status: opApplied, Entries: move(ledgerHold, ledgerWallet, net),
+				Detail: map[string]any{"landedIn": ledgerWallet}}, say(instead, "cause", say(friendly(err)))))
 		}
 		return p.recordDeal(ctx, op, dst, net, "in", t, opChange{Status: opApplied, Entries: move(ledgerHold, ledgerMT5, net), DealIn: &t})
 
@@ -762,7 +806,8 @@ func (p *payments) brokerPhase(ctx context.Context, op *MoneyOp, apply bool) (*M
 			if _, rerr := p.broker.BalanceOnce(src, major(a), opComment(op, "rev")); rerr != nil {
 				return op, fmt.Errorf("%s: reverse first leg: %w", opRef(op.ID), rerr)
 			}
-			return p.advance(ctx, op, opChange{Status: opFailed, Failure: strp(friendly(err) + " The amount was returned to account " + strconv.FormatInt(src, 10) + ".")})
+			return p.advance(ctx, op, withFailure(opChange{Status: opFailed},
+				say("{cause} The amount was returned to account {account}.", "cause", say(friendly(err)), "account", src)))
 		}
 		return p.recordDeal(ctx, op, dst, a, "in", t, opChange{Status: opApplied, DealIn: &t})
 	}
@@ -797,7 +842,8 @@ func (p *payments) creditDeposit(ctx context.Context, op *MoneyOp, amount int64,
 	}
 	next, err = p.proceed(ctx, next, true)
 	if err == nil && next != nil && next.Status == opApplied {
-		p.tell(ctx, next, "Deposit received", fmt.Sprintf("%s USD was credited to your %s (%s).", money(next.Amount-next.Fee), endpointText(landedIn(next)), opRef(next.ID)))
+		p.tell(ctx, next, say("Deposit received"), say("{amount} USD was credited to your {endpoint} ({reference}).",
+			"amount", money(next.Amount-next.Fee), "endpoint", endpointPhrase(landedIn(next)), "reference", opRef(next.ID)))
 	}
 	return next, err
 }
@@ -809,12 +855,12 @@ func landedIn(op *MoneyOp) string {
 	return op.Target
 }
 
-func (p *payments) tell(ctx context.Context, op *MoneyOp, title, body string) {
+func (p *payments) tell(ctx context.Context, op *MoneyOp, title, body phrase) {
 	u, ok := p.users.UserByID(ctx, op.UserID)
 	if !ok {
 		return
 	}
-	p.sec.notify(ctx, u, "payments", title, body, "/wallet")
+	p.sec.notifyPhrase(ctx, u, "payments", title, body, "/wallet")
 }
 
 // ── Deposits ────────────────────────────────────────────────────────────────
@@ -1143,15 +1189,18 @@ func (p *payments) receive(ctx context.Context, body []byte, signature string) (
 		}
 	case "payment.failed":
 		reason := evt.Reason
+		var why any = reason // the provider's own words, shown as they are
 		if reason == "" {
 			reason = "The payment was declined."
+			why = say(reason)
 		}
 		next, err := p.advance(ctx, op, opChange{Status: opFailed, Failure: strp(reason), PSPRef: strp(evt.Ref), ClearDue: true})
 		if err != nil {
 			return http.StatusInternalServerError, map[string]any{"error": "try again"}
 		}
 		if next != nil && next.Status == opFailed {
-			p.tell(ctx, next, "Deposit not completed", fmt.Sprintf("Your deposit of %s USD (%s) did not go through: %s", money(next.Amount), opRef(next.ID), reason))
+			p.tell(ctx, next, say("Deposit not completed"), say("Your deposit of {amount} USD ({reference}) did not go through: {reason}",
+				"amount", money(next.Amount), "reference", opRef(next.ID), "reason", why))
 		}
 	default:
 		return http.StatusOK, map[string]any{"received": true, "ignored": "event type"}
@@ -1440,6 +1489,26 @@ func (p *payments) cancelWithdrawal(w http.ResponseWriter, r *http.Request, u *U
 	p.write(w, http.StatusOK, p.opDTO(next))
 }
 
+// withdrawalSentPhrase says where a withdrawal went: one sentence for one
+// or two destinations, and the list as it is for more.
+func withdrawalSentPhrase(op *MoneyOp) phrase {
+	list := allocationsOf(op)
+	switch len(list) {
+	case 1:
+		return say("Your withdrawal {reference} was sent: {amount} USD to {destination}.",
+			"reference", opRef(op.ID), "amount", money(list[0].Amount), "destination", list[0].Label)
+	case 2:
+		return say("Your withdrawal {reference} was sent: {amount} USD to {destination}, {amount2} USD to {destination2}.",
+			"reference", opRef(op.ID), "amount", money(list[0].Amount), "destination", list[0].Label,
+			"amount2", money(list[1].Amount), "destination2", list[1].Label)
+	}
+	where := []string{}
+	for _, a := range list {
+		where = append(where, fmt.Sprintf("%s USD to %s", money(a.Amount), a.Label))
+	}
+	return say("Your withdrawal {reference} was sent: {destinations}.", "reference", opRef(op.ID), "destinations", strings.Join(where, ", "))
+}
+
 // release returns a held withdrawal to the wallet.
 func (p *payments) release(ctx context.Context, op *MoneyOp, status, reason string) (*MoneyOp, error) {
 	return p.advance(ctx, op, opChange{Status: status, Entries: move(ledgerHold, ledgerWallet, op.Amount), Failure: strp(reason), ClearDue: true})
@@ -1452,11 +1521,7 @@ func (p *payments) approve(ctx context.Context, op *MoneyOp, by string) (*MoneyO
 	}
 	next, err := p.advance(ctx, op, opChange{Status: opApplied, Entries: entries, ClearDue: true, Detail: map[string]any{"approvedBy": by}})
 	if err == nil && next != nil && next.Status == opApplied {
-		where := []string{}
-		for _, a := range allocationsOf(next) {
-			where = append(where, fmt.Sprintf("%s USD to %s", money(a.Amount), a.Label))
-		}
-		p.tell(ctx, next, "Withdrawal sent", fmt.Sprintf("Your withdrawal %s was sent: %s.", opRef(next.ID), strings.Join(where, ", ")))
+		p.tell(ctx, next, say("Withdrawal sent"), withdrawalSentPhrase(next))
 	}
 	return next, err
 }
@@ -1681,13 +1746,17 @@ func (p *payments) addBankAccount(w http.ResponseWriter, r *http.Request, u *Use
 	}
 	until := p.sec.hold(r, u, "bank_account_added")
 	p.sec.audit(r, u.ID, "bank_account_added", map[string]any{"bankAccount": added.ID, "last4": added.Last4, "status": added.Status})
-	p.sec.alert(r, u, "A bank account was added", fmt.Sprintf("The bank account ending %s was added to your %s account. Withdrawals are paused for %s as a precaution.", added.Last4, p.sec.brand, holdText(p.sec.holdFor)))
+	p.sec.alert(r, u, say("A bank account was added"), say("The bank account ending {last4} was added to your {brand} account. Withdrawals are paused for {hold} as a precaution.",
+		"last4", added.Last4, "brand", p.sec.brand, "hold", holdPhrase(p.sec.holdFor)))
 	out := bankDTO(*added)
 	out["withdrawalsHeldUntil"] = until
 	p.write(w, http.StatusCreated, out)
 }
 
 func (p *payments) removeBankAccount(w http.ResponseWriter, r *http.Request, u *User) {
+	if p.sec.lockedDemo(w, u) {
+		return
+	}
 	id, err := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/client-api/bank-accounts/"), 10, 64)
 	b, ok := p.users.BankAccountByID(r.Context(), id)
 	if err != nil || !ok || b.UserID != u.ID {
@@ -1702,7 +1771,7 @@ func (p *payments) removeBankAccount(w http.ResponseWriter, r *http.Request, u *
 		return
 	}
 	p.sec.audit(r, u.ID, "bank_account_removed", map[string]any{"bankAccount": id, "last4": b.Last4})
-	p.sec.alert(r, u, "A bank account was removed", fmt.Sprintf("The bank account ending %s was removed from your %s account.", b.Last4, p.sec.brand))
+	p.sec.alert(r, u, say("A bank account was removed"), say("The bank account ending {last4} was removed from your {brand} account.", "last4", b.Last4, "brand", p.sec.brand))
 	p.write(w, http.StatusOK, map[string]any{"removed": true})
 }
 
@@ -1794,12 +1863,15 @@ func (p *payments) mountAdmin(mux *http.ServeMux, adminOnly func(http.HandlerFun
 			next, err = p.approve(r.Context(), op, "staff")
 		case parts[1] == "reject" && op.Kind == "withdrawal" && op.Phase == phaseReview && op.Status == opPending:
 			reason := strings.TrimSpace(req.Reason)
+			var why any = reason // the reviewer's own words, shown as they are
 			if reason == "" {
 				reason = "Rejected after review."
+				why = say(reason)
 			}
 			next, err = p.release(r.Context(), op, opRejected, reason)
 			if err == nil && next != nil && next.Status == opRejected {
-				p.tell(r.Context(), next, "Withdrawal rejected", fmt.Sprintf("Your withdrawal %s was rejected and %s USD is back in your wallet. %s", opRef(next.ID), money(next.Amount), reason))
+				p.tell(r.Context(), next, say("Withdrawal rejected"), say("Your withdrawal {reference} was rejected and {amount} USD is back in your wallet. {reason}",
+					"reference", opRef(next.ID), "amount", money(next.Amount), "reason", why))
 			}
 		case parts[1] == "confirm-wire" && op.Kind == "deposit" && op.Phase == phaseWire && op.Status == opPending:
 			amount := op.Amount

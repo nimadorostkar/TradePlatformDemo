@@ -125,3 +125,29 @@ func TestCRMLogin_ForwardsRememberToCRM(t *testing.T) {
 		}
 	}
 }
+
+// A right password for an account with two-step verification gets no CRM
+// token: this password-only route says to sign in at the client area, where
+// the second factor can be given, rather than a bare "Unauthorized".
+func TestCRMLogin_SecondFactorAccountIsSentToTheClientArea(t *testing.T) {
+	crm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"mfaRequired":true,"mfaToken":"challenge","methods":["totp"]}`))
+	}))
+	defer crm.Close()
+
+	a := loginAPI(t, crm.URL)
+	r := httptest.NewRequest(http.MethodPost, "/api/Authentication/crmlogin", strings.NewReader(`{"email":"a@b.c","password":"pw"}`))
+	w := httptest.NewRecorder()
+	a.CRMLogin(w, r)
+
+	if w.Code != http.StatusUnauthorized {
+		t.Fatalf("status %d, want 401", w.Code)
+	}
+	if !strings.Contains(w.Body.String(), "two-step verification") {
+		t.Fatalf("body does not say why: %s", w.Body.String())
+	}
+	if strings.Contains(w.Body.String(), "challenge") {
+		t.Fatalf("the CRM's challenge token leaked: %s", w.Body.String())
+	}
+}

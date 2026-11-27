@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
 import { useBrand } from '@/app/providers/brand-provider';
-import type { ClientAccount, VerificationStep } from '../api';
+import { rowStage, rowTitle, type ClientAccount, type VerificationStep } from '../api';
 import {
   formatDateTime,
   formatMoney,
@@ -291,10 +291,10 @@ function RecentActivity() {
           {recent.map((r) => (
             <li key={r.id} className="flex items-center gap-3 py-2.5 text-sm">
               <span className="flex-1">
-                <bdi className="font-medium">{r.title}</bdi>
+                <bdi className="font-medium">{rowTitle(r)}</bdi>
                 <span className="block text-xs text-text-muted">
                   {formatDateTime(r.date)}
-                  {r.status === 'pending' && r.stage ? ` · ${r.stage}` : ''}
+                  {r.status === 'pending' && r.stage ? ` · ${rowStage(r)}` : ''}
                 </span>
               </span>
               <span

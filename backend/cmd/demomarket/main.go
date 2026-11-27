@@ -425,6 +425,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("security: %v", err)
 	}
+	sec.sharedDemo = sharedDemoAccount()
 	sec.mount(mux)
 	// partners is set once the client area is built, below; registration
 	// uses it to record who referred the new client.

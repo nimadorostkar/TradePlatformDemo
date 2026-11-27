@@ -4,6 +4,9 @@ import security from './security';
 import kyc from './kyc';
 import support from './support';
 import partners from './partners';
+import server from './server';
+import messages from './messages';
+import content from './content';
 
 /** Every Arabic translation of the client area, one file per group of pages. */
 const ar: Readonly<Record<string, string>> = {
@@ -13,6 +16,9 @@ const ar: Readonly<Record<string, string>> = {
   ...kyc,
   ...support,
   ...partners,
+  ...server,
+  ...messages,
+  ...content,
 };
 
 export default ar;

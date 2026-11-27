@@ -69,12 +69,12 @@ func (s *copyService) fail(w http.ResponseWriter, err error, what string) {
 	}
 }
 
-func (s *copyService) notify(ctx context.Context, userID int64, title, body string) {
+func (s *copyService) notify(ctx context.Context, userID int64, title, body phrase) {
 	if s.c.sec == nil {
 		return
 	}
 	if u, ok := s.users.UserByID(ctx, userID); ok {
-		s.c.sec.notify(ctx, u, "trading", title, body, "/copy-trading")
+		s.c.sec.notifyPhrase(ctx, u, "trading", title, body, "/copy-trading")
 	}
 }
 
@@ -162,17 +162,19 @@ func (s *copyService) drain(ctx context.Context) {
 				names = append(names, e.Symbol)
 			}
 		}
-		what := "A " + names[0] + " trade"
-		if len(events) > 1 {
-			what = fmt.Sprintf("%d trades (%s)", len(events), strings.Join(names, ", "))
-		}
-		why := "the copy would have been smaller than 0.1 lot. Raise the multiplier or switch to a fixed size."
-		if k.reason == copySkipNoMoney {
-			why = "the account did not have enough free margin for it."
-		}
-		s.notify(ctx, l.UserID, "Trade not copied",
-			fmt.Sprintf("%s of %s was not copied to account %d: %s", what, st.Name, l.Login, why))
+		s.notify(ctx, l.UserID, say("Trade not copied"), notCopiedPhrase(len(events), names, st.Name, l.Login, k.reason))
 	}
+}
+
+// notCopiedPhrase says which trades were not copied to an account, and why.
+func notCopiedPhrase(count int, symbols []string, strategy string, login int64, reason string) phrase {
+	template := map[[2]bool]string{
+		{false, false}: "A {symbol} trade of {strategy} was not copied to account {login}: the copy would have been smaller than 0.1 lot. Raise the multiplier or switch to a fixed size.",
+		{false, true}:  "A {symbol} trade of {strategy} was not copied to account {login}: the account did not have enough free margin for it.",
+		{true, false}:  "{n} trades ({symbols}) of {strategy} was not copied to account {login}: the copy would have been smaller than 0.1 lot. Raise the multiplier or switch to a fixed size.",
+		{true, true}:   "{n} trades ({symbols}) of {strategy} was not copied to account {login}: the account did not have enough free margin for it.",
+	}[[2]bool{count > 1, reason == copySkipNoMoney}]
+	return say(template, "symbol", symbols[0], "n", count, "symbols", strings.Join(symbols, ", "), "strategy", strategy, "login", login)
 }
 
 func (s *copyService) stoppedByEngine(ctx context.Context, e copyEvent) {
@@ -185,11 +187,12 @@ func (s *copyService) stoppedByEngine(ctx context.Context, e copyEvent) {
 		log.Printf("copy trading: link %d stopped by its loss limit not stored: %v", l.ID, err)
 	}
 	s.c.audit(nil, l.UserID, "copy_stopped", map[string]any{"link": l.ID, "strategy": st.ID, "login": l.Login, "reason": copyStopMaxLoss})
-	body := fmt.Sprintf("Account %d stopped copying %s: the copied trades lost %s USD, which reached your %.0f%% limit. They were closed.", l.Login, st.Name, money(int64(math.Round(e.Loss*100))), l.MaxDrawdown)
+	template := "Account {login} stopped copying {strategy}: the copied trades lost {loss} USD, which reached your {limit}% limit. They were closed."
 	if e.Left > 0 {
-		body += fmt.Sprintf(" %d could not be closed because their market is closed; close them yourself when it opens.", e.Left)
+		template += " {left} could not be closed because their market is closed; close them yourself when it opens."
 	}
-	s.notify(ctx, l.UserID, "Copying stopped at your loss limit", body)
+	s.notify(ctx, l.UserID, say("Copying stopped at your loss limit"), say(template,
+		"login", l.Login, "strategy", st.Name, "loss", money(int64(math.Round(e.Loss*100))), "limit", fmt.Sprintf("%.0f", l.MaxDrawdown), "left", e.Left))
 }
 
 func (s *copyService) linkAndStrategy(ctx context.Context, id int64) (*CopyLink, *Strategy, error) {
@@ -483,8 +486,8 @@ func (s *copyService) closeStrategy(w http.ResponseWriter, r *http.Request, u *U
 			continue
 		}
 		s.broker.DropCopyRule(l.Login, false)
-		s.notify(ctx, l.UserID, "A strategy you copy has ended",
-			fmt.Sprintf("%s is no longer offered, so account %d stopped copying it. Positions it copied stay open; manage or close them yourself.", st.Name, l.Login))
+		s.notify(ctx, l.UserID, say("A strategy you copy has ended"),
+			say("{strategy} is no longer offered, so account {login} stopped copying it. Positions it copied stay open; manage or close them yourself.", "strategy", st.Name, "login", l.Login))
 	}
 	s.c.audit(r, u.ID, "strategy_closed", map[string]any{"strategy": st.ID, "followers": len(links)})
 	m := s.strategyPublic(st, 0, true)
@@ -585,7 +588,7 @@ func (s *copyService) follow(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	s.broker.SetCopyRule(ruleOf(l, st))
 	s.c.audit(r, u.ID, "copy_started", map[string]any{"link": l.ID, "strategy": st.ID, "login": l.Login, "mode": l.Mode, "multiplier": l.Multiplier, "lots": lots(l.FixedVolume), "maxDrawdown": l.MaxDrawdown})
-	s.notify(ctx, st.UserID, "New follower", fmt.Sprintf("Someone started copying %s.", st.Name))
+	s.notify(ctx, st.UserID, say("New follower"), say("Someone started copying {strategy}.", "strategy", st.Name))
 	s.write(w, http.StatusCreated, s.linkDTO(l, st))
 }
 

@@ -193,15 +193,16 @@ func (s *rewardsService) book(ctx context.Context, d deal) error {
 			if err != nil {
 				return err
 			}
+			detail := say("{symbol} {lots} lot on account {login}", "symbol", d.Symbol, "lots", strconv.FormatFloat(lots(d.Volume), 'f', -1, 64), "login", d.Login)
 			added, err := s.users.AddPoints(ctx, PointsEntry{UserID: acc.UserID, Points: points, Reason: "trade", Deal: d.Ticket,
-				Detail: fmt.Sprintf("%s %s lot on account %d", d.Symbol, strconv.FormatFloat(lots(d.Volume), 'f', -1, 64), d.Login)})
+				Detail: detail.String(), DetailTemplate: detail.Template, Vars: detail.Vars})
 			if err != nil {
 				return err
 			}
 			if was, now := tierOfID(before), tierOfID(before+points); added && now.ID != was.ID {
 				if u, ok := s.users.UserByID(ctx, acc.UserID); ok && s.c.sec != nil {
-					s.c.sec.notify(ctx, u, "rewards", "You reached "+now.Name+" tier",
-						fmt.Sprintf("You have %d lifetime points. See what your tier unlocks on the Rewards page.", before+points), "/rewards")
+					s.c.sec.notifyPhrase(ctx, u, "rewards", say("You reached {tier} tier", "tier", say(now.Name)),
+						say("You have {points} lifetime points. See what your tier unlocks on the Rewards page.", "points", before+points), "/rewards")
 				}
 			}
 		}
@@ -239,22 +240,22 @@ func acceptedVersion(list []AgreementAcceptance, doc string) string {
 }
 
 // eligibility says whether the client may take a promotion, and why not.
-func (s *rewardsService) eligibility(ctx context.Context, u *User, p promotion, points int64) (bool, string, error) {
+func (s *rewardsService) eligibility(ctx context.Context, u *User, p promotion, points int64) (bool, phrase, error) {
 	if p.MinTier != "" {
 		if _, at := tierOf(points); at < tierRank(p.MinTier) {
-			return false, "Reach " + rewardTiers[tierRank(p.MinTier)].Name + " tier to take this.", nil
+			return false, say("Reach {tier} tier to take this.", "tier", say(rewardTiers[tierRank(p.MinTier)].Name)), nil
 		}
 	}
 	if p.NeedsDeposit {
 		deposited, err := s.users.DepositedTotal(ctx, u.ID)
 		if err != nil {
-			return false, "", err
+			return false, phrase{}, err
 		}
 		if deposited <= 0 {
-			return false, "Make your first deposit to take this.", nil
+			return false, say("Make your first deposit to take this."), nil
 		}
 	}
-	return true, "", nil
+	return true, phrase{}, nil
 }
 
 func (s *rewardsService) show(w http.ResponseWriter, r *http.Request, u *User) {
@@ -291,7 +292,9 @@ func (s *rewardsService) show(w http.ResponseWriter, r *http.Request, u *User) {
 	}
 	rows := make([]map[string]any, 0, len(history))
 	for _, e := range history {
-		rows = append(rows, map[string]any{"id": e.ID, "points": e.Points, "reason": e.Reason, "detail": e.Detail, "deal": e.Deal, "createdAt": e.Created})
+		row := map[string]any{"id": e.ID, "points": e.Points, "reason": e.Reason, "detail": e.Detail, "deal": e.Deal, "createdAt": e.Created}
+		templateFields(row, "detail", e.DetailTemplate, e.Vars)
+		rows = append(rows, row)
 	}
 	byCode := map[string]PromoRedemption{}
 	for _, t := range taken {
@@ -308,7 +311,8 @@ func (s *rewardsService) show(w http.ResponseWriter, r *http.Request, u *User) {
 				s.fail(w, err, "rewards")
 				return
 			}
-			row["redeemed"], row["eligible"], row["reason"] = false, ok, why
+			row["redeemed"], row["eligible"], row["reason"] = false, ok, why.String()
+			templateFields(row, "reason", why.Template, why.Vars)
 		}
 		promos = append(promos, row)
 	}
@@ -376,7 +380,7 @@ func (s *rewardsService) redeem(w http.ResponseWriter, r *http.Request, u *User)
 		return
 	}
 	if !eligible {
-		s.fail(w, refuse(http.StatusConflict, "not_eligible", why), "redeem")
+		s.fail(w, refuse(http.StatusConflict, "not_eligible", why.String()), "redeem")
 		return
 	}
 	if _, err := s.users.AcceptAgreement(ctx, AgreementAcceptance{UserID: u.ID, Doc: bonusTermsDoc, Version: terms.Version, IP: clientIP(r)}); err != nil {
@@ -397,8 +401,9 @@ func (s *rewardsService) redeem(w http.ResponseWriter, r *http.Request, u *User)
 	if fresh {
 		s.c.audit(r, u.ID, "promotion_taken", map[string]any{"code": p.Code, "termsVersion": terms.Version})
 		if s.c.sec != nil {
-			s.c.sec.notify(ctx, u, "rewards", p.Title+" added",
-				fmt.Sprintf("%s USD bonus credit was added to your bonus balance (%s), under the Bonus and Promotion Terms version %s.", money(p.Bonus), opRef(op.ID), terms.Version), "/wallet")
+			s.c.sec.notifyPhrase(ctx, u, "rewards", say("{promotion} added", "promotion", say(p.Title)),
+				say("{amount} USD bonus credit was added to your bonus balance ({reference}), under the Bonus and Promotion Terms version {version}.",
+					"amount", money(p.Bonus), "reference", opRef(op.ID), "version", terms.Version), "/wallet")
 		}
 	}
 	s.write(w, http.StatusCreated, map[string]any{

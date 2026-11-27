@@ -330,3 +330,17 @@ export function EmptyState({
     />
   );
 }
+
+/**
+ * On the shared demo account (its password is public), the settings pages
+ * say why changes to sign-in, security and personal details are refused.
+ */
+export function SharedDemoNotice({ shared }: { shared?: boolean }) {
+  if (!shared) return null;
+  return (
+    <Notice tone="info" className="mb-6">
+      This is the shared demo account: anyone can sign in to it, so its sign-in, security and
+      personal details are locked. Create your own account to try them.
+    </Notice>
+  );
+}

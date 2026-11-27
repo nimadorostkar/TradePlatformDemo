@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 	"time"
@@ -73,6 +74,10 @@ type PointsEntry struct {
 	Deal    int64  // the deal that earned them; 0 for none
 	Detail  string
 	Created time.Time
+	// Detail's English template and values, for the client to translate
+	// (phrases.go); empty on older entries.
+	DetailTemplate string
+	Vars           map[string]any
 }
 
 type PromoRedemption struct {
@@ -176,6 +181,9 @@ CREATE TABLE IF NOT EXISTS reward_points (
   detail     TEXT NOT NULL DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE reward_points
+  ADD COLUMN IF NOT EXISTS detail_template TEXT NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS vars            JSONB NOT NULL DEFAULT '{}';
 CREATE UNIQUE INDEX IF NOT EXISTS reward_points_deal ON reward_points(deal) WHERE deal > 0;
 CREATE INDEX IF NOT EXISTS reward_points_user ON reward_points(user_id, id DESC);
 CREATE TABLE IF NOT EXISTS promo_redemptions (
@@ -401,8 +409,16 @@ func (s *pgStore) SettleRebates(ctx context.Context, partnerID int64, key string
 }
 
 func (s *pgStore) AddPoints(ctx context.Context, e PointsEntry) (bool, error) {
-	tag, err := s.pool.Exec(ctx, `INSERT INTO reward_points (user_id, points, reason, deal, detail) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (deal) WHERE deal > 0 DO NOTHING`,
-		e.UserID, e.Points, e.Reason, e.Deal, e.Detail)
+	vars := []byte("{}")
+	if e.Vars != nil {
+		var err error
+		if vars, err = json.Marshal(e.Vars); err != nil {
+			return false, err
+		}
+	}
+	tag, err := s.pool.Exec(ctx, `INSERT INTO reward_points (user_id, points, reason, deal, detail, detail_template, vars) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
+		ON CONFLICT (deal) WHERE deal > 0 DO NOTHING`,
+		e.UserID, e.Points, e.Reason, e.Deal, e.Detail, e.DetailTemplate, string(vars))
 	if err != nil {
 		return false, err
 	}
@@ -410,7 +426,7 @@ func (s *pgStore) AddPoints(ctx context.Context, e PointsEntry) (bool, error) {
 }
 
 func (s *pgStore) PointsHistory(ctx context.Context, userID int64, limit int) ([]PointsEntry, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, user_id, points, reason, deal, detail, created_at FROM reward_points WHERE user_id = $1 ORDER BY id DESC LIMIT $2`, userID, limit)
+	rows, err := s.pool.Query(ctx, `SELECT id, user_id, points, reason, deal, detail, created_at, detail_template, vars FROM reward_points WHERE user_id = $1 ORDER BY id DESC LIMIT $2`, userID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -418,9 +434,11 @@ func (s *pgStore) PointsHistory(ctx context.Context, userID int64, limit int) ([
 	var out []PointsEntry
 	for rows.Next() {
 		var e PointsEntry
-		if err := rows.Scan(&e.ID, &e.UserID, &e.Points, &e.Reason, &e.Deal, &e.Detail, &e.Created); err != nil {
+		var vars []byte
+		if err := rows.Scan(&e.ID, &e.UserID, &e.Points, &e.Reason, &e.Deal, &e.Detail, &e.Created, &e.DetailTemplate, &vars); err != nil {
 			return nil, err
 		}
+		_ = json.Unmarshal(vars, &e.Vars)
 		out = append(out, e)
 	}
 	return out, rows.Err()

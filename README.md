@@ -114,24 +114,47 @@ exposed to the terminal through the CRM contract (`/crm/...`). Schema
 
 ## Client area (`/pa`)
 
-The personal area a broker's clients manage everything from, served by the
-same SPA at **`/pa/…`** and sharing the terminal's session (`frontend/src/client-area/`,
-CRM routes in `backend/cmd/demomarket/clientarea.go`):
+The client area (XFIV Portal) is the product a broker's clients manage
+everything from: client.xfiv.com in production, **`/pa/…`** locally, served by
+the same SPA (`frontend/src/client-area/`) with its API in
+`backend/cmd/demomarket/` (`/client-api/…`).
 
-| Page | What it does |
+| Section | Pages |
 |---|---|
-| Trading → **Accounts** | Every trading account as a card: platform and type, balance, floating P/L, equity, free margin, leverage, server and login, trading password; Real / Demo tabs; **Open account** (Standard / Pro / Standard Cent, leverage, real or demo); **Trade** opens the terminal on that account (`/?account=…`) |
-| Trading → **Performance** | Closed-trade P/L, win rate, profit factor, cumulative P/L and money in/out from the trading server's deals |
-| Trading → **History of orders** | Filled, cancelled, rejected and expired orders |
-| Payments → **Deposit / Withdrawal / Transfer** | Instant demo money movements through the broker (`POST /client-api/deposit`, `/withdraw`, `/transfer`), recorded in `transactions`; withdrawals and transfers are capped by free margin |
-| Payments → **Transaction history** | `GET /client-api/transactions` |
-| Profile → **Verification** | Three steps — profile (name, phone, country, city), identity document, residential address — each raising the deposit limit (0 → 2,000 → 20,000 → unlimited USD) and unlocking withdrawals at step one. The identity step sits at *pending* for ~20 s (the demo's review), then verifies itself; the admin API can override it |
-| Profile → **Settings** | Profile fields, password change |
+| Overview | **Dashboard**: real balance, account cards, verification progress, recent activity, quick actions |
+| Trading | **My accounts** (open live or demo accounts), **Trading** (XFIV Trade on any account, MT5 login details), **Copy trading** (follow a strategy or offer one; proportional or fixed size, loss limit, pause and stop) |
+| Funds | **Wallet** (ledger balance, holds, bank accounts), **Deposit** (hosted test checkout or bank wire), **Withdrawal** (step-up, back to where the money came from), **Transfer** (wallet ↔ accounts), **History** (financial, trading and orders, with CSV export) |
+| Partners | **Partnership** (IB application, referral link, referred clients, rebates), **Rewards** (points per lot, tiers, promo codes) |
+| Account | **Verification** (levels 0–3, documents, questionnaire, tax self-certification), **Profile**, **Security** (password, authenticator app, passkeys, devices and sessions, activity), **Documents** (agreements, statements, your files), **Notifications** |
+| Help | **Support** (FAQ, assistant, tickets), **Education** (lessons) |
 
-Real accounts hold demo money too — nothing on this platform is ever at risk —
-but they open empty and are funded through Deposit, the way a broker's
-onboarding works; demo accounts open with 10,000 of virtual money and can be
-topped up without limits. The terminal keeps showing DEMO for every account.
+Money moves through a double-entry, append-only ledger with idempotency keys;
+withdrawals need a fresh second confirmation (step-up) and wait 24 h after a
+security change (`WITHDRAWAL_HOLD_HOURS`). Real accounts hold demo money too —
+nothing on this platform is ever at risk.
+
+**Languages.** English, Persian and Arabic, from Profile → Language. Persian and
+Arabic switch the page to right to left and use the bundled Vazirmatn font;
+digits stay Latin and Persian dates use the Persian calendar. English text is
+the key (`t('Deposit')`); translations live in
+`frontend/src/client-area/i18n/{fa,ar}/`, one file per group of pages, and a
+missing one falls back to English. Text the server sends is translated the
+same way when it is fixed; tests fail if a server text a dictionary relies on
+is reworded.
+
+**The shared demo account.** `trader@example.com` / `correct-password` is public
+so anyone can try the client area. Its password, second factors, passkeys,
+sessions, personal and contact details, bank accounts and identity documents
+cannot be changed (403 `shared_demo_account`); language and time zone can.
+`SHARED_DEMO_ACCOUNT` names another account, or `none` turns the lock off.
+
+**Checks against the running stack** (`make dev` first; `STACK_CHANNEL=chrome`
+uses the installed Chrome):
+
+```bash
+cd frontend && npm run test:stack   # navigation, two-step sign-in, deposit, withdrawal, accessibility
+cd frontend && npm run test:a11y    # axe, WCAG 2.2 AA, English/Persian/dark, desktop and mobile
+```
 
 ## Trading (the demo broker)
 

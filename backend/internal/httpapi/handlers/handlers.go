@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nimadorostkar/TradePlatformDemo/backend/internal/auth"
 	"github.com/nimadorostkar/TradePlatformDemo/backend/internal/domain"
 	"github.com/nimadorostkar/TradePlatformDemo/backend/internal/httpapi/response"
 )
@@ -67,11 +69,20 @@ func (a *API) Login(w http.ResponseWriter, r *http.Request) {
 	response.WriteStatus(w, http.StatusOK, tokenResponse{Token: token})
 }
 
+// mfaSignInMessage answers a password sign-in for an account with two-step
+// verification: this route cannot take the second factor, the client area's
+// sign-in can.
+const mfaSignInMessage = "This account uses two-step verification. Sign in at the client area to continue."
+
 // CRMLogin → POST /api/Authentication/crmlogin.
 func (a *API) CRMLogin(w http.ResponseWriter, r *http.Request) {
 	var in crmLoginBody
 	_ = json.Unmarshal(bodyBytes(r), &in)
 	token, err := a.d.Login.GetLoginDetails(r.Context(), in.Email, in.Password, in.Remember)
+	if errors.Is(err, auth.ErrMFARequired) {
+		response.WriteStatus(w, http.StatusUnauthorized, response.Failure(mfaSignInMessage))
+		return
+	}
 	if err != nil || token == "" {
 		response.WriteStatus(w, http.StatusUnauthorized, response.Failure("Unauthorized"))
 		return

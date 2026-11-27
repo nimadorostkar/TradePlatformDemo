@@ -79,6 +79,8 @@ type securityService struct {
 	spent      *ephemeral[bool]  // step-up nonces already used
 	totpUsed   *ephemeral[int64] // last accepted TOTP step per user (no replays)
 	touched    *ephemeral[bool]  // sessions whose last-seen was written recently
+
+	sharedDemo string // the shared demo account's email (shared_demo.go), or ""
 }
 
 // mfaChallenge is a sign-in whose password was right, waiting for its
@@ -285,8 +287,8 @@ func (s *securityService) audit(r *http.Request, userID int64, kind string, deta
 	}
 }
 
-func (s *securityService) alert(r *http.Request, u *User, title, body string) {
-	s.notify(r.Context(), u, "security", title, body, "/security")
+func (s *securityService) alert(r *http.Request, u *User, title, body phrase) {
+	s.notifyPhrase(r.Context(), u, "security", title, body, "/security")
 }
 
 // hold pauses withdrawals after a change to how the account signs in or is
@@ -537,13 +539,13 @@ func (s *securityService) finishSignIn(w http.ResponseWriter, r *http.Request, u
 		log.Printf("security: seen device for user %d: %v", u.ID, err)
 	} else if isNew && hadOthers {
 		s.audit(r, u.ID, "new_device", map[string]any{"device": device})
-		where := meta.IP
-		if where == "" || !publicIP(where) {
-			where = "an unrecognised address"
+		var where any = meta.IP
+		if meta.IP == "" || !publicIP(meta.IP) {
+			where = say("an unrecognised address")
 		}
-		s.alert(r, u, "New sign-in to your account",
-			fmt.Sprintf("Someone signed in to your %s account from a new device (%s, %s) at %s UTC. If it was you, there is nothing to do. If not, change your password now and sign out your other devices under Security.",
-				s.brand, device, where, time.Now().UTC().Format("2 Jan 2006 15:04")))
+		s.alert(r, u, say("New sign-in to your account"),
+			say("Someone signed in to your {brand} account from a new device ({device}, {where}) at {time} UTC. If it was you, there is nothing to do. If not, change your password now and sign out your other devices under Security.",
+				"brand", s.brand, "device", device, "where", where, "time", time.Now().UTC().Format("2 Jan 2006 15:04")))
 	}
 	s.write(w, http.StatusOK, map[string]string{"accessToken": token})
 }
@@ -585,8 +587,8 @@ func (s *securityService) loginMFA(w http.ResponseWriter, r *http.Request) {
 		if passed {
 			m, _ := s.users.MFA(r.Context(), u.ID)
 			s.audit(r, u.ID, "recovery_code_used", map[string]any{"remaining": m.RecoveryLeft})
-			s.alert(r, u, "A recovery code was used",
-				fmt.Sprintf("A recovery code was used to sign in to your %s account. You have %d left; create new ones under Security if you are running low.", s.brand, m.RecoveryLeft))
+			s.alert(r, u, say("A recovery code was used"),
+				say("A recovery code was used to sign in to your {brand} account. You have {n} left; create new ones under Security if you are running low.", "brand", s.brand, "n", m.RecoveryLeft))
 		}
 	case "passkey":
 		passed = ch.passkey != nil && s.checkPasskeyAssertion(r, u, *ch.passkey, req.Credential)
@@ -878,7 +880,7 @@ func (s *securityService) me(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	s.write(w, http.StatusOK, userDTO(u))
+	s.write(w, http.StatusOK, s.meDTO(u))
 }
 
 func (s *securityService) updateMe(w http.ResponseWriter, r *http.Request) {
@@ -893,6 +895,9 @@ func (s *securityService) updateMe(w http.ResponseWriter, r *http.Request) {
 	next, err := normalizeProfile(p)
 	if err != nil {
 		s.write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if demoDetailsChanged(s, u, next) && s.lockedDemo(w, u) {
 		return
 	}
 	// Changing a phone number already on file is a contact change: it needs
@@ -916,17 +921,17 @@ func (s *securityService) updateMe(w http.ResponseWriter, r *http.Request) {
 		if until := s.hold(r, u, "phone_changed"); until != nil {
 			updated.WithdrawalsHeldUntil = until
 		}
-		s.alert(r, u, "Your phone number was changed",
-			fmt.Sprintf("The phone number on your %s account was changed to one ending %s. Withdrawals are paused for %s as a precaution. If you did not do this, contact support at once.", s.brand, lastDigits(next.Phone, 4), holdText(s.holdFor)))
+		s.alert(r, u, say("Your phone number was changed"),
+			say("The phone number on your {brand} account was changed to one ending {last4}. Withdrawals are paused for {hold} as a precaution. If you did not do this, contact support at once.", "brand", s.brand, "last4", lastDigits(next.Phone, 4), "hold", holdPhrase(s.holdFor)))
 	} else {
 		s.audit(r, u.ID, "profile_updated", nil)
 	}
-	s.write(w, http.StatusOK, userDTO(updated))
+	s.write(w, http.StatusOK, s.meDTO(updated))
 }
 
 func (s *securityService) changePassword(w http.ResponseWriter, r *http.Request) {
 	u, token, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	var req struct{ CurrentPassword, NewPassword string }
@@ -960,22 +965,23 @@ func (s *securityService) changePassword(w http.ResponseWriter, r *http.Request)
 	s.codes.reset(key)
 	s.audit(r, u.ID, "password_changed", nil)
 	until := s.hold(r, u, "password_changed")
-	s.alert(r, u, "Your password was changed",
-		fmt.Sprintf("The password for your %s account was changed and every other device was signed out. Withdrawals are paused for %s as a precaution. If you did not do this, contact support at once.", s.brand, holdText(s.holdFor)))
+	s.alert(r, u, say("Your password was changed"),
+		say("The password for your {brand} account was changed and every other device was signed out. Withdrawals are paused for {hold} as a precaution. If you did not do this, contact support at once.", "brand", s.brand, "hold", holdPhrase(s.holdFor)))
 	s.write(w, http.StatusOK, map[string]any{"changed": true, "withdrawalsHeldUntil": until})
 }
 
-func holdText(d time.Duration) string {
+// holdPhrase says how long withdrawals stay paused: "24 hours".
+func holdPhrase(d time.Duration) phrase {
 	if d <= 0 {
-		return "a short time"
+		return say("a short time")
 	}
 	if h := d.Hours(); h >= 1 {
 		if h == 1 {
-			return "1 hour"
+			return say("1 hour")
 		}
-		return fmt.Sprintf("%g hours", math.Round(h*10)/10)
+		return say("{n} hours", "n", fmt.Sprintf("%g", math.Round(h*10)/10))
 	}
-	return fmt.Sprintf("%d minutes", int(d.Minutes()))
+	return say("{n} minutes", "n", int(d.Minutes()))
 }
 
 func lastDigits(s string, n int) string {
@@ -1059,7 +1065,7 @@ func (s *securityService) sessions(w http.ResponseWriter, r *http.Request) {
 
 func (s *securityService) revokeSession(w http.ResponseWriter, r *http.Request) {
 	u, _, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	id := r.PathValue("id")
@@ -1076,7 +1082,7 @@ func (s *securityService) revokeSession(w http.ResponseWriter, r *http.Request) 
 
 func (s *securityService) revokeOthers(w http.ResponseWriter, r *http.Request) {
 	u, token, ok := s.auth(w, r)
-	if !ok || !s.requireStepUp(w, r, u, token, "sessions_revoke") {
+	if !ok || s.lockedDemo(w, u) || !s.requireStepUp(w, r, u, token, "sessions_revoke") {
 		return
 	}
 	n, err := s.users.RevokeOtherSessions(r.Context(), u.ID, token)
@@ -1117,7 +1123,7 @@ func (s *securityService) activity(w http.ResponseWriter, r *http.Request) {
 
 func (s *securityService) totpSetup(w http.ResponseWriter, r *http.Request) {
 	u, token, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	if u.MFAEnabled {
@@ -1171,7 +1177,7 @@ func (s *securityService) dropRecoveryCodesIfUnused(ctx context.Context, u *User
 
 func (s *securityService) totpEnable(w http.ResponseWriter, r *http.Request) {
 	u, _, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	var req struct {
@@ -1219,14 +1225,14 @@ func (s *securityService) totpEnable(w http.ResponseWriter, r *http.Request) {
 	}
 	s.audit(r, u.ID, "mfa_enabled", map[string]any{"method": "totp"})
 	until := s.hold(r, u, "mfa_enabled")
-	s.alert(r, u, "Two-step verification is on",
-		fmt.Sprintf("An authenticator app now protects your %s account: signing in asks for its code after your password. Withdrawals are paused for %s as a precaution.", s.brand, holdText(s.holdFor)))
+	s.alert(r, u, say("Two-step verification is on"),
+		say("An authenticator app now protects your {brand} account: signing in asks for its code after your password. Withdrawals are paused for {hold} as a precaution.", "brand", s.brand, "hold", holdPhrase(s.holdFor)))
 	s.write(w, http.StatusOK, map[string]any{"enabled": true, "recoveryCodes": codes, "withdrawalsHeldUntil": until})
 }
 
 func (s *securityService) totpDisable(w http.ResponseWriter, r *http.Request) {
 	u, token, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	if !u.MFAEnabled {
@@ -1243,14 +1249,14 @@ func (s *securityService) totpDisable(w http.ResponseWriter, r *http.Request) {
 	s.dropRecoveryCodesIfUnused(r.Context(), u)
 	s.audit(r, u.ID, "mfa_disabled", map[string]any{"method": "totp"})
 	until := s.hold(r, u, "mfa_disabled")
-	s.alert(r, u, "Two-step verification was turned off",
-		fmt.Sprintf("The authenticator app was removed from your %s account. Withdrawals are paused for %s as a precaution. If you did not do this, change your password and contact support at once.", s.brand, holdText(s.holdFor)))
+	s.alert(r, u, say("Two-step verification was turned off"),
+		say("The authenticator app was removed from your {brand} account. Withdrawals are paused for {hold} as a precaution. If you did not do this, change your password and contact support at once.", "brand", s.brand, "hold", holdPhrase(s.holdFor)))
 	s.write(w, http.StatusOK, map[string]any{"enabled": false, "withdrawalsHeldUntil": until})
 }
 
 func (s *securityService) regenerateRecoveryCodes(w http.ResponseWriter, r *http.Request) {
 	u, token, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	factors, err := s.secondFactors(r.Context(), u)
@@ -1271,7 +1277,7 @@ func (s *securityService) regenerateRecoveryCodes(w http.ResponseWriter, r *http
 		return
 	}
 	s.audit(r, u.ID, "recovery_codes_regenerated", nil)
-	s.alert(r, u, "New recovery codes were created", fmt.Sprintf("New recovery codes were created for your %s account; the old ones no longer work.", s.brand))
+	s.alert(r, u, say("New recovery codes were created"), say("New recovery codes were created for your {brand} account; the old ones no longer work.", "brand", s.brand))
 	s.write(w, http.StatusOK, map[string]any{"recoveryCodes": codes})
 }
 
@@ -1303,7 +1309,7 @@ func (s *securityService) listPasskeys(w http.ResponseWriter, r *http.Request) {
 
 func (s *securityService) passkeyRegisterOptions(w http.ResponseWriter, r *http.Request) {
 	u, token, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	if s.wa == nil {
@@ -1337,7 +1343,7 @@ func (s *securityService) passkeyRegisterOptions(w http.ResponseWriter, r *http.
 
 func (s *securityService) passkeyRegister(w http.ResponseWriter, r *http.Request) {
 	u, _, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	var req struct {
@@ -1391,7 +1397,7 @@ func (s *securityService) passkeyRegister(w http.ResponseWriter, r *http.Request
 	}
 	s.audit(r, u.ID, "passkey_added", map[string]any{"passkey": p.Name})
 	until := s.hold(r, u, "passkey_added")
-	s.alert(r, u, "A passkey was added", fmt.Sprintf("The passkey \"%s\" was added to your %s account. Withdrawals are paused for %s as a precaution.", p.Name, s.brand, holdText(s.holdFor)))
+	s.alert(r, u, say("A passkey was added"), say("The passkey \"{name}\" was added to your {brand} account. Withdrawals are paused for {hold} as a precaution.", "name", p.Name, "brand", s.brand, "hold", holdPhrase(s.holdFor)))
 	s.write(w, http.StatusCreated, map[string]any{"passkey": passkeyDTO(*p), "recoveryCodes": codes, "withdrawalsHeldUntil": until})
 }
 
@@ -1402,7 +1408,7 @@ func pathID(r *http.Request) (int64, bool) {
 
 func (s *securityService) renamePasskey(w http.ResponseWriter, r *http.Request) {
 	u, _, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	id, ok := pathID(r)
@@ -1433,7 +1439,7 @@ func (s *securityService) renamePasskey(w http.ResponseWriter, r *http.Request) 
 
 func (s *securityService) deletePasskey(w http.ResponseWriter, r *http.Request) {
 	u, token, ok := s.auth(w, r)
-	if !ok {
+	if !ok || s.lockedDemo(w, u) {
 		return
 	}
 	id, ok := pathID(r)
@@ -1462,7 +1468,7 @@ func (s *securityService) deletePasskey(w http.ResponseWriter, r *http.Request) 
 	name := pks[idx].Name
 	s.audit(r, u.ID, "passkey_removed", map[string]any{"passkey": name})
 	until := s.hold(r, u, "passkey_removed")
-	s.alert(r, u, "A passkey was removed", fmt.Sprintf("The passkey \"%s\" was removed from your %s account. Withdrawals are paused for %s as a precaution.", name, s.brand, holdText(s.holdFor)))
+	s.alert(r, u, say("A passkey was removed"), say("The passkey \"{name}\" was removed from your {brand} account. Withdrawals are paused for {hold} as a precaution.", "name", name, "brand", s.brand, "hold", holdPhrase(s.holdFor)))
 	s.write(w, http.StatusOK, map[string]any{"deleted": true, "withdrawalsHeldUntil": until})
 }
 
@@ -1516,6 +1522,6 @@ func (s *securityService) resetSecurity(r *http.Request, userID int64) error {
 	}
 	s.audit(r, userID, "security_reset_by_staff", nil)
 	s.hold(r, u, "security_reset_by_staff")
-	s.alert(r, u, "Your sign-in security was reset", fmt.Sprintf("Support removed the two-step verification and passkeys from your %s account and signed out every device. Sign in with your password and set them up again under Security.", s.brand))
+	s.alert(r, u, say("Your sign-in security was reset"), say("Support removed the two-step verification and passkeys from your {brand} account and signed out every device. Sign in with your password and set them up again under Security.", "brand", s.brand))
 	return nil
 }
