@@ -166,9 +166,11 @@ EDGE_PORT='$EDGE_PORT' docker compose up -d --build --remove-orphans
 # The host blocks are rendered from templates/ only when the container starts,
 # and a running edge is not recreated by `up`, so render them again first:
 # without this a changed hosts.conf.template never reaches nginx.
-docker compose exec -T edge /docker-entrypoint.d/20-envsubst-on-templates.sh >/dev/null
-docker compose exec -T edge nginx -c /etc/nginx/edge/nginx.conf -t >/dev/null \
-  && docker compose exec -T edge nginx -c /etc/nginx/edge/nginx.conf -s reload
+# Every exec reads from /dev/null: this script arrives on ssh's stdin, and an
+# exec left attached to it would swallow the rest of the script.
+docker compose exec -T edge /docker-entrypoint.d/20-envsubst-on-templates.sh >/dev/null </dev/null
+docker compose exec -T edge nginx -c /etc/nginx/edge/nginx.conf -t >/dev/null </dev/null \
+  && docker compose exec -T edge nginx -c /etc/nginx/edge/nginx.conf -s reload </dev/null
 docker image prune -f >/dev/null
 docker compose ps
 REMOTE
