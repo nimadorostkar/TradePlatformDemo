@@ -236,9 +236,11 @@ type clientArea struct {
 	pay *payments
 	// kyc takes document uploads and decides the verification steps
 	// (kyc.go); nil only in tests that do not need it.
-	kyc    *kycService
-	write  func(w http.ResponseWriter, status int, v any)
-	bearer func(r *http.Request) string
+	kyc *kycService
+	// support runs the help desk (support.go); nil only in tests.
+	support *supportService
+	write   func(w http.ResponseWriter, status int, v any)
+	bearer  func(r *http.Request) string
 }
 
 func (c *clientArea) audit(r *http.Request, userID int64, kind string, detail map[string]any) {
@@ -410,6 +412,9 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 
 	if c.pay != nil {
 		c.pay.mount(mux, c)
+	}
+	if c.support != nil {
+		c.support.mount(mux)
 	}
 	if c.kyc != nil {
 		c.kyc.mount(mux)

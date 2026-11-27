@@ -65,6 +65,19 @@ export const ROUTES: Readonly<Record<RouteName, Route>> = Object.definePropertie
 
 const NAVIGATE_EVENT = 'pa:navigate';
 
+/**
+ * Where a link the server sent (a notification's) leads: a path inside the
+ * client area with an optional query. Anything else, an address on another
+ * site included, goes to the Dashboard.
+ */
+export function portalLink(link: string): { href: string; path: string; search: string } {
+  const [rawPath = '', rawQuery = ''] = link.split('?', 2);
+  const local = /^\/(?!\/)[\w\-/]*$/.test(rawPath);
+  const path = clientAreaBase() + (local ? rawPath : PATHS.dashboard);
+  const search = local && rawQuery ? `?${new URLSearchParams(rawQuery).toString()}` : '';
+  return { href: path + search, path, search };
+}
+
 export function isClientAreaPath(pathname: string): boolean {
   return pathname === PA_ROOT || pathname.startsWith(`${PA_ROOT}/`);
 }

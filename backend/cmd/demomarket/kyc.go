@@ -43,7 +43,7 @@ import (
 
 const (
 	maxDocumentBytes    = 10 << 20
-	maxDocumentsPerUser = 40
+	maxDocumentsPerUser = 80
 	documentLinkTTL     = 2 * time.Minute
 	kycSweepInterval    = 5 * time.Second
 	defaultKYCAutoSecs  = 20
@@ -59,6 +59,7 @@ var documentKinds = map[string]struct {
 	docIDBack:         {"Identity document (back)", true, false},
 	docSelfie:         {"Selfie holding the document", false, true},
 	docProofOfAddress: {"Proof of address", true, true},
+	docSupport:        {"Attachment", true, false},
 }
 
 type kycService struct {
@@ -374,6 +375,9 @@ func (k *kycService) documents(w http.ResponseWriter, r *http.Request, u *User) 
 	}
 	out := make([]map[string]any, 0, len(docs))
 	for _, d := range docs {
+		if d.Kind == docSupport {
+			continue // shown with the support request it was sent with
+		}
 		row := documentDTO(d)
 		if rv := usedIn[d.ID]; rv != nil {
 			row["review"] = map[string]any{"id": rv.ID, "step": rv.Step, "status": rv.Status, "reason": rv.Reason}

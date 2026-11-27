@@ -4,6 +4,7 @@ import {
   ArrowDownToLine,
   ArrowUpFromLine,
   BarChart3,
+  Bell,
   BookOpen,
   CandlestickChart,
   ChevronDown,
@@ -17,6 +18,7 @@ import {
   Home,
   KeyRound,
   LayoutGrid,
+  LifeBuoy,
   LogOut,
   Menu,
   Moon,
@@ -48,6 +50,7 @@ import {
   type RouteName,
 } from './router';
 import { StatusBanner } from './components/status';
+import { NotificationBell } from './components/NotificationBell';
 import { formatMoney, totalBalance, useAccounts, useMe, useVerification } from './hooks';
 
 /**
@@ -71,6 +74,8 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SecurityPage = lazy(() => import('./pages/SecurityPage'));
 const EducationPage = lazy(() => import('./pages/EducationPage'));
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const SupportPage = lazy(() => import('./pages/SupportPage'));
 
 /** The page each route shows. A route with no page yet falls back to the Dashboard. */
 const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
@@ -87,6 +92,8 @@ const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
   security: () => <SecurityPage />,
   education: () => <EducationPage />,
   documents: () => <DocumentsPage />,
+  notifications: () => <NotificationsPage />,
+  support: () => <SupportPage />,
 };
 
 function pageFor(route: Route): ReactNode {
@@ -132,7 +139,13 @@ const NAV: { title: string; icon: typeof Wallet; items: NavItem[] }[] = [
       { label: 'Profile', to: 'profile', icon: UserRound },
       { label: 'Security', to: 'security', icon: KeyRound },
       { label: 'Documents', to: 'documents', icon: FileText },
+      { label: 'Notifications', to: 'notifications', icon: Bell },
     ],
+  },
+  {
+    title: 'Help',
+    icon: LifeBuoy,
+    items: [{ label: 'Support', to: 'support', icon: LifeBuoy }],
   },
   {
     title: 'Learn',
@@ -281,6 +294,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
           <Wallet className="h-4 w-4 text-text-secondary" aria-hidden />
           <span className="font-semibold tabular-nums">{formatMoney(total)}</span>
         </a>
+        <NotificationBell />
         <button
           type="button"
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}

@@ -22,6 +22,7 @@ const (
 	docIDBack         = "id_back"
 	docSelfie         = "selfie"
 	docProofOfAddress = "proof_of_address"
+	docSupport        = "support_attachment"
 )
 
 // Verification steps decided by a review, and a review's states.

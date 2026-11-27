@@ -209,6 +209,8 @@ type UserStore interface {
 	SecurityStore
 	LedgerStore
 	KYCStore
+	NotificationStore
+	SupportStore
 }
 
 func normalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
@@ -365,6 +367,14 @@ func openPGStore(ctx context.Context, dsn string) (*pgStore, error) {
 	if _, err := pool.Exec(ctx, kycSchema); err != nil {
 		pool.Close()
 		return nil, fmt.Errorf("migrate kyc schema: %w", err)
+	}
+	if _, err := pool.Exec(ctx, notificationsSchema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate notifications schema: %w", err)
+	}
+	if _, err := pool.Exec(ctx, supportSchema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate support schema: %w", err)
 	}
 	s := &pgStore{pool: pool}
 	if err := s.seed(ctx); err != nil {
@@ -638,9 +648,11 @@ type memStore struct {
 	transactions []Transaction
 	nextTxID     int64
 
-	sec    memSecurity
-	ledger *memLedger
-	kyc    memKYC
+	sec        memSecurity
+	ledger     *memLedger
+	kyc        memKYC
+	notifPrefs map[int64]map[string]NotificationPref
+	support    memSupport
 }
 
 type session struct {

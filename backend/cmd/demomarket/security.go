@@ -209,6 +209,12 @@ func (s *securityService) mount(mux *http.ServeMux) {
 	// Notifications
 	mux.HandleFunc("GET /client-api/notifications", s.notifications)
 	mux.HandleFunc("POST /client-api/notifications/read", s.markRead)
+	mux.HandleFunc("GET /client-api/notifications/preferences", func(w http.ResponseWriter, r *http.Request) {
+		if u, _, ok := s.auth(w, r); ok {
+			s.writePrefs(w, r, u)
+		}
+	})
+	mux.HandleFunc("PUT /client-api/notifications/preferences", s.setPrefs)
 }
 
 func (s *securityService) err(w http.ResponseWriter, status int, code, msg string) {
@@ -275,16 +281,6 @@ func (s *securityService) audit(r *http.Request, userID int64, kind string, deta
 	}
 	if err := s.users.AppendAudit(ctx, e); err != nil {
 		log.Printf("security: audit %s for user %d: %v", kind, userID, err)
-	}
-}
-
-// notify adds an in-app notification and, for security alerts, an email.
-func (s *securityService) notify(ctx context.Context, u *User, category, title, body, link string) {
-	if _, err := s.users.AddNotification(ctx, Notification{UserID: u.ID, Category: category, Title: title, Body: body, Link: link}); err != nil {
-		log.Printf("security: notify user %d: %v", u.ID, err)
-	}
-	if category == "security" {
-		s.mail.send(u.Email, title, body+"\n\nReview your account security: "+strings.TrimRight(s.portalURL, "/")+"/security\n\n— "+s.brand)
 	}
 }
 
@@ -1470,35 +1466,6 @@ func (s *securityService) deletePasskey(w http.ResponseWriter, r *http.Request) 
 }
 
 // ── Notifications ───────────────────────────────────────────────────────────
-
-func notificationDTO(n Notification) map[string]any {
-	return map[string]any{"id": n.ID, "category": n.Category, "title": n.Title, "body": n.Body, "link": n.Link, "read": n.ReadAt != nil, "createdAt": n.CreatedAt}
-}
-
-func (s *securityService) notifications(w http.ResponseWriter, r *http.Request) {
-	u, _, ok := s.auth(w, r)
-	if !ok {
-		return
-	}
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	if limit <= 0 || limit > 200 {
-		limit = 100
-	}
-	list, err := s.users.Notifications(r.Context(), u.ID, limit)
-	if err != nil {
-		s.storeFailed(w, "notifications", err)
-		return
-	}
-	unread := 0
-	items := make([]map[string]any, 0, len(list))
-	for _, n := range list {
-		if n.ReadAt == nil {
-			unread++
-		}
-		items = append(items, notificationDTO(n))
-	}
-	s.write(w, http.StatusOK, map[string]any{"items": items, "unread": unread})
-}
 
 func (s *securityService) markRead(w http.ResponseWriter, r *http.Request) {
 	u, _, ok := s.auth(w, r)

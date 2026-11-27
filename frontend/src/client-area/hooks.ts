@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServices } from '@/app/providers/services';
 import { env } from '@/app/config/env';
 import { ClientAreaApi, type AccountKind, type ClientAccount } from './api';
@@ -31,6 +31,10 @@ export const paKeys = {
   kycDocuments: ['pa', 'kyc-documents'] as const,
   agreements: ['pa', 'agreements'] as const,
   statements: ['pa', 'statements'] as const,
+  notifications: ['pa', 'notifications'] as const,
+  notificationPrefs: ['pa', 'notification-prefs'] as const,
+  support: ['pa', 'support'] as const,
+  tickets: ['pa', 'support', 'tickets'] as const,
 };
 
 export function useClientAreaApi(): ClientAreaApi {
@@ -147,6 +151,78 @@ export function useStatements() {
   return useQuery({
     queryKey: paKeys.statements,
     queryFn: ({ signal }) => api.statements(signal),
+  });
+}
+
+/** The latest notifications and the unread count, for the bell; polled. */
+export function useNotificationSummary() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: [...paKeys.notifications, 'summary'],
+    queryFn: ({ signal }) => api.notifications({ limit: 6 }, signal),
+    refetchInterval: 30_000,
+  });
+}
+
+/** Every notification, newest first, a page at a time. */
+export function useNotificationList(filter: { category: string; unread: boolean }) {
+  const api = useClientAreaApi();
+  return useInfiniteQuery({
+    queryKey: [...paKeys.notifications, 'list', filter],
+    queryFn: ({ signal, pageParam }) =>
+      api.notifications(
+        {
+          category: filter.category || undefined,
+          unread: filter.unread,
+          before: pageParam,
+          limit: 30,
+        },
+        signal,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: (last) => (last.more ? last.items[last.items.length - 1]?.id : undefined),
+  });
+}
+
+export function useMarkNotificationsRead() {
+  const api = useClientAreaApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: number[] | null) => api.markNotificationsRead(ids),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: paKeys.notifications }),
+  });
+}
+
+export function useNotificationPreferences() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.notificationPrefs,
+    queryFn: ({ signal }) => api.notificationPreferences(signal),
+  });
+}
+
+export function useSupportConfig() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.support,
+    queryFn: ({ signal }) => api.supportConfig(signal),
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useTickets() {
+  const api = useClientAreaApi();
+  return useQuery({ queryKey: paKeys.tickets, queryFn: ({ signal }) => api.tickets(signal) });
+}
+
+/** One request with its messages; polled while we may still reply. */
+export function useTicket(id: number | null) {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: [...paKeys.tickets, id],
+    queryFn: ({ signal }) => api.ticket(id as number, signal),
+    enabled: id !== null,
+    refetchInterval: (query) => (query.state.data?.ticket.status === 'closed' ? false : 20_000),
   });
 }
 

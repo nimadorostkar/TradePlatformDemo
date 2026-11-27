@@ -165,7 +165,8 @@ export interface BankAccount {
 
 export type StepStatus = 'unverified' | 'pending' | 'verified';
 export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'expired';
-export type KycDocumentKind = 'id_front' | 'id_back' | 'selfie' | 'proof_of_address';
+export type KycDocumentKind =
+  'id_front' | 'id_back' | 'selfie' | 'proof_of_address' | 'support_attachment';
 
 export interface KycDocument {
   id: number;
@@ -279,6 +280,106 @@ export interface AgreementText {
   agreement: Pick<Agreement, 'id' | 'title' | 'version' | 'effective' | 'required' | 'summary'>;
   text: string;
   template: boolean;
+}
+
+export type NotificationCategory =
+  | 'security'
+  | 'account'
+  | 'payments'
+  | 'trading'
+  | 'support'
+  | 'partners'
+  | 'rewards'
+  | 'marketing';
+
+export interface PortalNotification {
+  id: number;
+  category: NotificationCategory;
+  title: string;
+  /** Plain text: shown as text, never as HTML. */
+  body: string;
+  /** A path inside the client area, such as /support?ticket=3. */
+  link: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationPage {
+  items: PortalNotification[];
+  unread: number;
+  more: boolean;
+}
+
+export interface NotificationPreference {
+  id: NotificationCategory;
+  label: string;
+  description: string;
+  locked: boolean;
+  inApp: boolean;
+  email: boolean;
+}
+
+export interface NotificationPreferences {
+  categories: NotificationPreference[];
+  /** Whether this server can send email at all. */
+  emailAvailable: boolean;
+}
+
+export type TicketStatus = 'open' | 'answered' | 'awaiting_client' | 'closed';
+
+export interface SupportTicket {
+  id: number;
+  reference: string;
+  subject: string;
+  category: string;
+  priority: string;
+  status: TicketStatus;
+  source: 'form' | 'chat';
+  rating: number;
+  ratingComment: string;
+  messages: number;
+  createdAt: string;
+  updatedAt: string;
+  closedAt: string | null;
+}
+
+export interface TicketMessage {
+  id: number;
+  author: 'client' | 'staff' | 'system';
+  authorName: string;
+  body: string;
+  attachments: KycDocument[];
+  createdAt: string;
+}
+
+export interface TicketDetail {
+  ticket: SupportTicket;
+  messages: TicketMessage[];
+}
+
+export interface FaqEntry {
+  id: string;
+  topic: string;
+  question: string;
+  answer: string;
+  link?: string;
+}
+
+export interface SupportConfig {
+  categories: Choice[];
+  priorities: Choice[];
+  topics: Choice[];
+  faq: FaqEntry[];
+  /** Whether the chat assistant is set up on this server. */
+  assistant: boolean;
+}
+
+export interface TicketInput {
+  subject: string;
+  category: string;
+  priority: string;
+  message: string;
+  attachments: number[];
 }
 
 export interface StatementPeriod {
@@ -850,6 +951,85 @@ export class ClientAreaApi {
   statement(period: string, signal?: AbortSignal) {
     return this.request<Statement>(`/client-api/statements/${encodeURIComponent(period)}`, {
       signal,
+    });
+  }
+
+  // ── Notifications ───────────────────────────────────────────────────────
+
+  notifications(
+    query: { category?: string; unread?: boolean; before?: number; limit?: number } = {},
+    signal?: AbortSignal,
+  ) {
+    const params = new URLSearchParams();
+    if (query.category) params.set('category', query.category);
+    if (query.unread) params.set('unread', '1');
+    if (query.before) params.set('before', String(query.before));
+    if (query.limit) params.set('limit', String(query.limit));
+    const qs = params.toString();
+    return this.request<NotificationPage>(`/client-api/notifications${qs ? `?${qs}` : ''}`, {
+      signal,
+    });
+  }
+
+  /** Marks the given notifications read, or every one when ids is null. */
+  markNotificationsRead(ids: number[] | null) {
+    return this.request<{ ok: boolean }>('/client-api/notifications/read', {
+      method: 'POST',
+      body: { ids },
+    });
+  }
+
+  notificationPreferences(signal?: AbortSignal) {
+    return this.request<NotificationPreferences>('/client-api/notifications/preferences', {
+      signal,
+    });
+  }
+
+  setNotificationPreferences(preferences: Record<string, { inApp: boolean; email: boolean }>) {
+    return this.request<NotificationPreferences>('/client-api/notifications/preferences', {
+      method: 'PUT',
+      body: { preferences },
+    });
+  }
+
+  // ── Support ─────────────────────────────────────────────────────────────
+
+  supportConfig(signal?: AbortSignal) {
+    return this.request<SupportConfig>('/client-api/support', { signal });
+  }
+
+  tickets(signal?: AbortSignal) {
+    return this.request<SupportTicket[]>('/client-api/support/tickets', { signal });
+  }
+
+  openTicket(input: TicketInput) {
+    return this.request<SupportTicket>('/client-api/support/tickets', {
+      method: 'POST',
+      body: input,
+    });
+  }
+
+  ticket(id: number, signal?: AbortSignal) {
+    return this.request<TicketDetail>(`/client-api/support/tickets/${id}`, { signal });
+  }
+
+  replyToTicket(id: number, body: string, attachments: number[]) {
+    return this.request<TicketDetail>(`/client-api/support/tickets/${id}/messages`, {
+      method: 'POST',
+      body: { body, attachments },
+    });
+  }
+
+  closeTicket(id: number) {
+    return this.request<TicketDetail>(`/client-api/support/tickets/${id}/close`, {
+      method: 'POST',
+    });
+  }
+
+  rateTicket(id: number, rating: number, comment: string) {
+    return this.request<TicketDetail>(`/client-api/support/tickets/${id}/rating`, {
+      method: 'POST',
+      body: { rating, comment },
     });
   }
 

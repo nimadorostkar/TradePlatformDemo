@@ -1,11 +1,30 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { __setEnvForTests } from '@/app/config/env';
 import { TEST_ENV } from '@/test/setup';
-import { ROUTES, isClientAreaPath, resolveLocation, resolveRoute, terminalUrl } from './router';
+import {
+  ROUTES,
+  isClientAreaPath,
+  portalLink,
+  resolveLocation,
+  resolveRoute,
+  terminalUrl,
+} from './router';
 
 afterEach(() => __setEnvForTests(TEST_ENV));
 
 describe('client-area routing', () => {
+  it('follows a notification link only inside the client area', () => {
+    expect(portalLink('/support?ticket=3')).toEqual({
+      href: '/pa/support?ticket=3',
+      path: '/pa/support',
+      search: '?ticket=3',
+    });
+    expect(portalLink('/verification').href).toBe('/pa/verification');
+    for (const outside of ['https://evil.example/x', '//evil.example', 'javascript:alert(1)', '']) {
+      expect(portalLink(outside).href).toBe('/pa/dashboard');
+    }
+  });
+
   it('owns /pa and everything under it, and nothing else', () => {
     expect(isClientAreaPath('/pa')).toBe(true);
     expect(isClientAreaPath('/pa/')).toBe(true);

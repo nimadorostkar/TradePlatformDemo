@@ -493,6 +493,8 @@ func main() {
 		log.Fatalf("kyc: %v", err)
 	}
 	area.kyc = kyc
+	support := newSupport(area)
+	area.support = support
 	area.mount(mux)
 	go pay.run(context.Background())
 	go kyc.run(context.Background())
@@ -510,6 +512,7 @@ func main() {
 	}
 	pay.mountAdmin(mux, adminOnly)
 	kyc.mountAdmin(mux, adminOnly)
+	support.mountAdmin(mux, adminOnly)
 	mux.HandleFunc("/admin/users", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		list, err := users.ListUsers(r.Context())
 		if err != nil {
