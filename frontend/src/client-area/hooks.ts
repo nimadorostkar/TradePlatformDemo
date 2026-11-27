@@ -28,6 +28,9 @@ export const paKeys = {
   operations: ['pa', 'operations'] as const,
   paymentMethods: ['pa', 'payment-methods'] as const,
   bankAccounts: ['pa', 'bank-accounts'] as const,
+  kycDocuments: ['pa', 'kyc-documents'] as const,
+  agreements: ['pa', 'agreements'] as const,
+  statements: ['pa', 'statements'] as const,
 };
 
 export function useClientAreaApi(): ClientAreaApi {
@@ -88,6 +91,71 @@ export function useVerification() {
     // while something is pending so the page catches up without a reload.
     refetchInterval: (query) =>
       query.state.data?.verification.steps.some((s) => s.status === 'pending') ? 5_000 : false,
+  });
+}
+
+/** Every verification document the client has uploaded, with its review. */
+export function useKycDocuments() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.kycDocuments,
+    queryFn: ({ signal }) => api.kycDocuments(signal),
+  });
+}
+
+/** Re-reads what a verification submission or decision changes. */
+export function useInvalidateVerification() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: paKeys.verification }),
+      queryClient.invalidateQueries({ queryKey: paKeys.kycDocuments }),
+      queryClient.invalidateQueries({ queryKey: paKeys.me }),
+    ]);
+}
+
+export function useAgreements() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.agreements,
+    queryFn: ({ signal }) => api.agreements(signal),
+  });
+}
+
+export function useAgreementText(id: string | null) {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: [...paKeys.agreements, id],
+    queryFn: ({ signal }) => api.agreement(id as string, signal),
+    enabled: id !== null,
+    staleTime: Infinity,
+  });
+}
+
+export function useAcceptAgreement() {
+  const api = useClientAreaApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { id: string; version: string }) =>
+      api.acceptAgreement(input.id, input.version),
+    onSuccess: (list) => queryClient.setQueryData(paKeys.agreements, list),
+  });
+}
+
+export function useStatements() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.statements,
+    queryFn: ({ signal }) => api.statements(signal),
+  });
+}
+
+export function useStatement(period: string | null) {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: [...paKeys.statements, period],
+    queryFn: ({ signal }) => api.statement(period as string, signal),
+    enabled: period !== null,
   });
 }
 

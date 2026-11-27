@@ -168,6 +168,13 @@ if ! grep -q '^PSP_WEBHOOK_SECRET=.\{64,\}' .env; then
   printf 'PSP_WEBHOOK_SECRET=%s\n' "\$(openssl rand -hex 32)" >> .env
   echo "  PSP_WEBHOOK_SECRET created"
 fi
+# The key that seals verification documents: made once and kept, or the
+# documents already stored could no longer be opened.
+if ! grep -q '^DOCUMENTS_KEY=.\{64,\}' .env; then
+  sed -i '/^DOCUMENTS_KEY=/d' .env
+  printf 'DOCUMENTS_KEY=%s\n' "\$(openssl rand -hex 32)" >> .env
+  echo "  DOCUMENTS_KEY created"
+fi
 upsert .env WEBAUTHN_RP_ID '$WEBAUTHN_RP_ID'
 upsert .env WEBAUTHN_ORIGINS '$WEBAUTHN_ORIGINS'
 upsert .env PORTAL_URL '$PORTAL_URL'

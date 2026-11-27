@@ -306,7 +306,7 @@ function VerificationProgress() {
         <>
           <div className="mb-1 flex items-baseline justify-between text-sm">
             <span className="text-text-secondary">
-              {data.verified ? 'Fully verified' : `Level ${data.level} of ${data.stepsTotal}`}
+              {data.fullyVerified ? 'Fully verified' : `Level ${data.level} of 3`}
             </span>
             <span className="tabular-nums text-text-muted">
               {data.stepsComplete}/{data.stepsTotal}

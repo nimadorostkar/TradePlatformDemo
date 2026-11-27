@@ -7,13 +7,11 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -129,34 +127,6 @@ func (s *pgStore) SetTradingPassword(ctx context.Context, userID, login int64, p
 	return nil
 }
 
-func (s *pgStore) SubmitIdentity(ctx context.Context, userID int64, docType, docNumber, dob string) (*User, error) {
-	docType, docNumber, dob, err := normalizeIdentity(docType, docNumber, dob)
-	if err != nil {
-		return nil, err
-	}
-	u, err := scanUser(s.pool.QueryRow(ctx, `UPDATE users SET identity_doc_type = $2, identity_doc_number = $3, date_of_birth = $4,
-		kyc_status = CASE WHEN kyc_status = 'verified' THEN kyc_status ELSE 'pending' END, updated_at = now()
-		WHERE id = $1 RETURNING `+userColumns, userID, docType, docNumber, dob))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errNotFound
-	}
-	return u, err
-}
-
-func (s *pgStore) SubmitAddress(ctx context.Context, userID int64, address, city, postalCode, country string) (*User, error) {
-	address, city, postalCode, country, err := normalizeAddress(address, city, postalCode, country)
-	if err != nil {
-		return nil, err
-	}
-	u, err := scanUser(s.pool.QueryRow(ctx, `UPDATE users SET address = $2, city = $3, postal_code = $4, country = $5,
-		address_status = 'verified', updated_at = now() WHERE id = $1 RETURNING `+userColumns,
-		userID, address, city, postalCode, country))
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, errNotFound
-	}
-	return u, err
-}
-
 func (s *pgStore) RecordTransaction(ctx context.Context, t Transaction) (*Transaction, error) {
 	err := s.pool.QueryRow(ctx, `INSERT INTO transactions (user_id, login, kind, amount, currency, method, status, counterpart, comment)
 		VALUES ($1,$2,$3,$4,$5,$6,'completed',$7,$8) RETURNING id, status, created_at`,
@@ -215,44 +185,6 @@ func (s *memStore) SetTradingPassword(_ context.Context, userID, login int64, pa
 	a.HasTradingPassword = true
 	s.accounts[login] = a
 	return nil
-}
-
-func (s *memStore) SubmitIdentity(_ context.Context, userID int64, docType, docNumber, dob string) (*User, error) {
-	docType, docNumber, dob, err := normalizeIdentity(docType, docNumber, dob)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	u, ok := s.users[userID]
-	if !ok {
-		return nil, errNotFound
-	}
-	u.IdentityDocType, u.IdentityDocNumber, u.DateOfBirth = docType, docNumber, dob
-	if u.KYCStatus != kycVerified {
-		u.KYCStatus = kycPending
-	}
-	u.UpdatedAt = time.Now()
-	copy := *u
-	return &copy, nil
-}
-
-func (s *memStore) SubmitAddress(_ context.Context, userID int64, address, city, postalCode, country string) (*User, error) {
-	address, city, postalCode, country, err := normalizeAddress(address, city, postalCode, country)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	u, ok := s.users[userID]
-	if !ok {
-		return nil, errNotFound
-	}
-	u.Address, u.City, u.PostalCode, u.Country = address, city, postalCode, country
-	u.AddressStatus = kycVerified
-	u.UpdatedAt = time.Now()
-	copy := *u
-	return &copy, nil
 }
 
 func (s *memStore) RecordTransaction(_ context.Context, t Transaction) (*Transaction, error) {

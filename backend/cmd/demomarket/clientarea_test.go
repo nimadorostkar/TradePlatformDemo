@@ -45,66 +45,61 @@ func TestOpenAccountAndTransactionsInMemory(t *testing.T) {
 }
 
 func TestVerificationLevelsAndLimits(t *testing.T) {
-	u := &User{KYCStatus: kycUnverified, AddressStatus: kycUnverified}
-	if verificationLevel(u) != verificationNone {
+	u := &User{KYCStatus: kycUnverified, AddressStatus: kycUnverified, SuitabilityStatus: kycUnverified}
+	if verificationLevel(u) != kycLevelNone {
 		t.Fatal("a fresh user has no level")
 	}
+	if l, limited := depositLimit(u); !limited || l != 0 {
+		t.Fatal("no deposits before the profile is complete")
+	}
 	u.Name, u.Profile = "A", Profile{Name: "A", Phone: "+1 555 0100", Country: "US", City: "NYC"}
-	if verificationLevel(u) != verificationProfile {
-		t.Fatal("a complete profile is level 1")
+	if l, _ := depositLimit(u); l != 2000 || verificationLevel(u) != kycLevelNone {
+		t.Fatal("a complete profile allows 2,000")
 	}
 	u.KYCStatus = kycVerified
-	if verificationLevel(u) != verificationIdentity {
-		t.Fatal("verified identity is level 2")
+	if verificationLevel(u) != kycLevelIdentity {
+		t.Fatal("verified identity is level 1")
 	}
 	u.AddressStatus = kycVerified
-	if verificationLevel(u) != verificationAddress {
-		t.Fatal("verified address is level 3")
+	if verificationLevel(u) != kycLevelAddress {
+		t.Fatal("verified address is level 2")
+	}
+	u.SuitabilityStatus = kycVerified
+	if verificationLevel(u) != kycLevelFull {
+		t.Fatal("the questionnaire and tax details make level 3")
 	}
 
-	dto := verificationDTO(u, 150)
-	if dto["depositLimit"] != nil || dto["verified"] != true || dto["stepsComplete"] != 3 {
+	dto := verificationDTO(u, 150, nil, nil, 0)
+	if dto["depositLimit"] != nil || dto["verified"] != true || dto["fullyVerified"] != true || dto["stepsComplete"] != 4 {
 		t.Fatalf("fully verified dto = %v", dto)
 	}
-	u.AddressStatus = kycUnverified
-	dto = verificationDTO(u, 150)
-	if dto["depositLimit"] != 20000.0 || dto["depositRemaining"] != 19850.0 {
-		t.Fatalf("level-2 limits = %v / %v", dto["depositLimit"], dto["depositRemaining"])
+	u.AddressStatus, u.SuitabilityStatus = kycUnverified, kycUnverified
+	dto = verificationDTO(u, 150, nil, nil, 20*time.Second)
+	if dto["depositLimit"] != 20000.0 || dto["depositRemaining"] != 19850.0 || dto["verified"] != false || dto["autoReviewSeconds"] != 20 {
+		t.Fatalf("level-1 dto = %v", dto)
 	}
 }
 
-func TestIdentityAndAddressSubmission(t *testing.T) {
-	ctx := context.Background()
-	s := newMemStore()
-	u, _ := s.Register(ctx, "kyc@example.com", "long-enough-password", Profile{Name: "K", Phone: "+44 20 7946 0958", Country: "GB", City: "London"})
-
-	if _, err := s.SubmitIdentity(ctx, u.ID, "passport", "X1", "1990-01-01"); err == nil {
+func TestIdentityAndAddressRules(t *testing.T) {
+	if _, _, _, err := normalizeIdentity("passport", "X1", "1990-01-01"); err == nil {
 		t.Fatal("a two-character document number must be refused")
 	}
 	tooYoung := time.Now().AddDate(-17, 0, 0).Format("2006-01-02")
-	if _, err := s.SubmitIdentity(ctx, u.ID, "passport", "AB123456", tooYoung); err == nil || !strings.Contains(err.Error(), "18") {
+	if _, _, _, err := normalizeIdentity("passport", "AB123456", tooYoung); err == nil || !strings.Contains(err.Error(), "18") {
 		t.Fatalf("minors must be refused, got %v", err)
 	}
-	updated, err := s.SubmitIdentity(ctx, u.ID, "Passport", "AB123456", "1990-01-01")
-	if err != nil {
-		t.Fatal(err)
+	docType, number, _, err := normalizeIdentity("Passport", "AB123456", "1990-01-01")
+	if err != nil || docType != "passport" {
+		t.Fatalf("normalized = %q %v", docType, err)
 	}
-	if updated.KYCStatus != kycPending || updated.IdentityDocType != "passport" {
-		t.Fatalf("after submission: %+v", updated)
-	}
-	if got := maskDocument(updated.IdentityDocNumber); got != "****3456" {
+	if got := maskDocument(number); got != "****3456" {
 		t.Fatalf("masked document = %q", got)
 	}
-
-	if _, err := s.SubmitAddress(ctx, u.ID, "1 Main St", "London", "SW1A 1AA", "gb"); err != nil {
-		t.Fatal(err)
+	if _, _, _, country, err := normalizeAddress("1 Main St", "London", "SW1A 1AA", "gb"); err != nil || country != "GB" {
+		t.Fatalf("address = %q %v", country, err)
 	}
-	if _, err := s.SubmitAddress(ctx, u.ID, "x", "London", "SW1A 1AA", "GB"); err == nil {
+	if _, _, _, _, err := normalizeAddress("x", "London", "SW1A 1AA", "GB"); err == nil {
 		t.Fatal("a one-character address must be refused")
-	}
-	fresh, _ := s.UserByID(ctx, u.ID)
-	if fresh.AddressStatus != kycVerified || fresh.Country != "GB" || fresh.PostalCode != "SW1A 1AA" {
-		t.Fatalf("address not stored: %+v", fresh)
 	}
 }
 

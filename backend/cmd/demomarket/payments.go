@@ -815,7 +815,7 @@ func (p *payments) tell(ctx context.Context, op *MoneyOp, title, body string) {
 // depositRoom is how much more the client's verification level lets them
 // pay in, counting deposits still on their way.
 func (p *payments) depositRoom(ctx context.Context, u *User) (int64, bool, error) {
-	limit, limited := depositLimitByLevel[verificationLevel(u)]
+	limit, limited := depositLimit(u)
 	if !limited {
 		return 0, false, nil
 	}
@@ -1312,7 +1312,7 @@ func (p *payments) withdrawalCheck(r *http.Request, u *User, req moneyReq) (endp
 	if !ok || !withdrawalPayMethod.within(amount) {
 		return src, 0, nil, refuse(http.StatusBadRequest, "invalid_amount", fmt.Sprintf("withdrawals are between %.2f and %.2f USD", withdrawalPayMethod.Min, withdrawalPayMethod.Max))
 	}
-	if verificationLevel(u) < verificationProfile {
+	if !profileComplete(u) {
 		return src, amount, nil, refuse(http.StatusForbidden, "verification_required", "complete your profile to enable withdrawals")
 	}
 	if src.wallet {

@@ -12,6 +12,7 @@ import {
   CircleUser,
   Clock,
   ExternalLink,
+  FileText,
   History,
   Home,
   KeyRound,
@@ -69,6 +70,7 @@ const VerificationPage = lazy(() => import('./pages/VerificationPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SecurityPage = lazy(() => import('./pages/SecurityPage'));
 const EducationPage = lazy(() => import('./pages/EducationPage'));
+const DocumentsPage = lazy(() => import('./pages/DocumentsPage'));
 
 /** The page each route shows. A route with no page yet falls back to the Dashboard. */
 const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
@@ -84,6 +86,7 @@ const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
   profile: () => <ProfilePage />,
   security: () => <SecurityPage />,
   education: () => <EducationPage />,
+  documents: () => <DocumentsPage />,
 };
 
 function pageFor(route: Route): ReactNode {
@@ -128,6 +131,7 @@ const NAV: { title: string; icon: typeof Wallet; items: NavItem[] }[] = [
       { label: 'Verification', to: 'verification', icon: ShieldCheck },
       { label: 'Profile', to: 'profile', icon: UserRound },
       { label: 'Security', to: 'security', icon: KeyRound },
+      { label: 'Documents', to: 'documents', icon: FileText },
     ],
   },
   {
@@ -526,11 +530,15 @@ function VerificationBanner() {
   const data = verification.data?.verification;
   if (!data || data.verified || resolveRoute(pathname) === ROUTES.verification) return null;
   const next = data.steps.find((s) => s.status !== 'verified');
-  const message =
-    data.level === 0
-      ? 'Hello. Fill in your account details to make your first deposit'
-      : next?.status === 'pending'
-        ? 'Your documents are being reviewed — this usually takes under a minute here'
+  const refused = next?.review?.status === 'rejected' || next?.review?.status === 'expired';
+  const message = !data.profileComplete
+    ? 'Hello. Fill in your account details to make your first deposit'
+    : next?.status === 'pending'
+      ? data.autoReviewSeconds > 0
+        ? 'Your documents are being reviewed — here that takes under a minute'
+        : 'Your documents are being reviewed — we will let you know when it is done'
+      : refused
+        ? `${next?.title ?? 'Verification'}: please send your documents again`
         : `Next step: ${next?.title.toLowerCase() ?? 'verification'} to raise your deposit limit`;
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-[rgba(var(--warning-rgb),0.35)] bg-[rgba(var(--warning-rgb),0.10)] px-4 py-3 sm:px-6 lg:px-10">
@@ -543,7 +551,7 @@ function VerificationBanner() {
         onClick={onVerification}
         className="rounded bg-[var(--brand-primary)] px-4 py-2 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
       >
-        {data.level === 0 ? 'Complete' : 'Continue'}
+        {!data.profileComplete ? 'Complete' : 'Continue'}
       </a>
     </div>
   );

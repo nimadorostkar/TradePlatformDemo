@@ -164,19 +164,68 @@ export interface BankAccount {
 }
 
 export type StepStatus = 'unverified' | 'pending' | 'verified';
+export type ReviewStatus = 'pending' | 'approved' | 'rejected' | 'expired';
+export type KycDocumentKind = 'id_front' | 'id_back' | 'selfie' | 'proof_of_address';
+
+export interface KycDocument {
+  id: number;
+  kind: KycDocumentKind;
+  label: string;
+  contentType: string;
+  size: number;
+  fileName: string;
+  createdAt: string;
+  /** The review the document went into, if any. */
+  review?: { id: number; step: string; status: ReviewStatus; reason: string };
+}
+
+export interface VerificationReview {
+  id: number;
+  status: ReviewStatus;
+  /** Why it was rejected or expired: shown to the client. */
+  reason: string;
+  submittedAt: string;
+  decidedAt: string | null;
+  /** When the demo's review approves it by itself. */
+  dueAt: string | null;
+  /** When an approved identity document runs out. */
+  expiresAt: string | null;
+  documents: KycDocument[];
+  appropriate?: boolean;
+  taxResidence?: string;
+  tin?: string;
+}
+
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+export interface SuitabilityForm {
+  profile: { id: string; label: string; choices: Choice[] }[];
+  questions: { id: string; text: string; choices: Choice[] }[];
+  noTinReasons: Choice[];
+  riskWarning: string;
+}
 
 export interface VerificationStep {
-  id: 'profile' | 'identity' | 'address';
+  id: 'profile' | 'identity' | 'address' | 'suitability';
   title: string;
   status: StepStatus;
   unlocks: string[];
   missing?: string[];
   submitted?: Record<string, string>;
+  review?: VerificationReview | null;
+  form?: SuitabilityForm;
 }
 
 export interface Verification {
+  /** 0 unverified, 1 identity, 2 address, 3 full. */
   level: number;
+  /** Identity and address verified: every deposit limit lifted. */
   verified: boolean;
+  fullyVerified: boolean;
+  profileComplete: boolean;
   stepsComplete: number;
   stepsTotal: number;
   steps: VerificationStep[];
@@ -184,6 +233,82 @@ export interface Verification {
   depositRemaining: number | null;
   depositedTotal: number;
   withdrawalsEnabled: boolean;
+  /** Seconds until a submission is approved by itself here; 0 when staff decide. */
+  autoReviewSeconds: number;
+}
+
+export interface IdentityInput {
+  documentType: string;
+  documentNumber: string;
+  dateOfBirth: string;
+  expiryDate: string;
+  documents: { front: number; back?: number; selfie: number };
+}
+
+export interface AddressInput {
+  address: string;
+  city: string;
+  postalCode: string;
+  country: string;
+  documents: { proof: number };
+}
+
+export interface SuitabilityInput {
+  profile: Record<string, string>;
+  answers: Record<string, string>;
+  taxResidence: string;
+  tin: string;
+  noTinReason: string;
+  usPerson: boolean;
+  declaration: boolean;
+  acceptRisk: boolean;
+}
+
+export interface Agreement {
+  id: string;
+  title: string;
+  version: string;
+  effective: string;
+  required: boolean;
+  summary: string;
+  accepted: { version: string; acceptedAt: string } | null;
+  upToDate: boolean;
+}
+
+export interface AgreementText {
+  agreement: Pick<Agreement, 'id' | 'title' | 'version' | 'effective' | 'required' | 'summary'>;
+  text: string;
+  template: boolean;
+}
+
+export interface StatementPeriod {
+  period: string;
+  label: string;
+}
+
+export interface StatementLine {
+  date: string;
+  reference: string;
+  description: string;
+  amount: number;
+}
+
+export interface StatementSection {
+  kind: 'wallet' | 'account';
+  login?: string;
+  title: string;
+  opening: number;
+  closing: number;
+  credits: number;
+  debits: number;
+  lines: StatementLine[];
+}
+
+export interface Statement {
+  period: string;
+  label: string;
+  currency: string;
+  sections: StatementSection[];
 }
 
 export interface ClientUser {
@@ -290,6 +415,8 @@ export class ClientAreaApi {
       auth?: boolean;
       stepUp?: string;
       idempotencyKey?: string;
+      /** 'blob' for a file the CRM sends back (a statement). */
+      as?: 'json' | 'blob';
     } = {},
   ): Promise<T> {
     try {
@@ -324,14 +451,19 @@ export class ClientAreaApi {
       auth?: boolean;
       stepUp?: string;
       idempotencyKey?: string;
+      as?: 'json' | 'blob';
     },
   ): Promise<T> {
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = {
+      Accept: init.as === 'blob' ? '*/*' : 'application/json',
+    };
+    // An upload goes as multipart form data: the browser sets its own type.
+    const form = typeof FormData !== 'undefined' && init.body instanceof FormData;
     if (init.stepUp) headers['X-Step-Up'] = init.stepUp;
     // The same key on a retry (and on the repeat after a step-up) makes the
     // CRM answer with the operation it already created.
     if (init.idempotencyKey) headers['Idempotency-Key'] = init.idempotencyKey;
-    if (init.body !== undefined) headers['Content-Type'] = 'application/json';
+    if (init.body !== undefined && !form) headers['Content-Type'] = 'application/json';
     if (init.auth !== false) {
       const crmToken = this.tokens.get()?.crmToken;
       if (!crmToken) {
@@ -348,7 +480,12 @@ export class ClientAreaApi {
       response = await this.fetchImpl(`${this.crmBaseUrl}${path}`, {
         method: init.method ?? 'GET',
         headers,
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        body:
+          init.body === undefined
+            ? undefined
+            : form
+              ? (init.body as FormData)
+              : JSON.stringify(init.body),
         signal: init.signal,
         credentials: 'omit',
       });
@@ -358,6 +495,7 @@ export class ClientAreaApi {
         message: 'The account service could not be reached.',
       });
     }
+    if (response.ok && init.as === 'blob') return (await response.blob()) as T;
     const text = await response.text();
     const body: unknown = text ? safeJson(text) : null;
     if (response.ok) return body as T;
@@ -641,17 +779,84 @@ export class ClientAreaApi {
     );
   }
 
-  submitIdentity(input: { documentType: string; documentNumber: string; dateOfBirth: string }) {
+  submitIdentity(input: IdentityInput) {
     return this.request<{ user: ClientUser; verification: Verification }>(
       '/client-api/verification/identity',
       { method: 'POST', body: input },
     );
   }
 
-  submitAddress(input: { address: string; city: string; postalCode: string; country: string }) {
+  submitAddress(input: AddressInput) {
     return this.request<{ user: ClientUser; verification: Verification }>(
       '/client-api/verification/address',
       { method: 'POST', body: input },
+    );
+  }
+
+  submitSuitability(input: SuitabilityInput) {
+    return this.request<{ user: ClientUser; verification: Verification }>(
+      '/client-api/verification/suitability',
+      { method: 'POST', body: input },
+    );
+  }
+
+  // ── Documents ───────────────────────────────────────────────────────────
+
+  /** The full address of a CRM path, for a link the browser opens itself. */
+  url(path: string): string {
+    return `${this.crmBaseUrl}${path}`;
+  }
+
+  uploadKycDocument(kind: KycDocumentKind, file: Blob, fileName: string) {
+    const form = new FormData();
+    form.append('kind', kind);
+    form.append('file', file, fileName);
+    return this.request<KycDocument>('/client-api/kyc/documents', { method: 'POST', body: form });
+  }
+
+  kycDocuments(signal?: AbortSignal) {
+    return this.request<KycDocument[]>('/client-api/kyc/documents', { signal });
+  }
+
+  /** A link to view the document, valid for about two minutes. */
+  kycDocumentLink(id: number) {
+    return this.request<{ url: string; expiresAt: string; contentType: string; fileName: string }>(
+      `/client-api/kyc/documents/${id}/link`,
+      { method: 'POST' },
+    );
+  }
+
+  agreements(signal?: AbortSignal) {
+    return this.request<Agreement[]>('/client-api/agreements', { signal });
+  }
+
+  agreement(id: string, signal?: AbortSignal) {
+    return this.request<AgreementText>(`/client-api/agreements/${encodeURIComponent(id)}`, {
+      signal,
+    });
+  }
+
+  acceptAgreement(id: string, version: string) {
+    return this.request<Agreement[]>(`/client-api/agreements/${encodeURIComponent(id)}/accept`, {
+      method: 'POST',
+      body: { version },
+    });
+  }
+
+  statements(signal?: AbortSignal) {
+    return this.request<{ periods: StatementPeriod[] }>('/client-api/statements', { signal });
+  }
+
+  statement(period: string, signal?: AbortSignal) {
+    return this.request<Statement>(`/client-api/statements/${encodeURIComponent(period)}`, {
+      signal,
+    });
+  }
+
+  statementFile(period: string, format: 'csv' | 'html') {
+    return this.request<Blob>(
+      `/client-api/statements/${encodeURIComponent(period)}?format=${format}`,
+      { as: 'blob' },
     );
   }
 }

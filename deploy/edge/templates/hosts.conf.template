@@ -41,6 +41,17 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $forwarded_proto;
   }
+  # Verification documents are up to 10 MB each; demomarket checks size and
+  # type itself. Every other client-API request keeps the 1 MB limit.
+  location = /crm/client-api/kyc/documents {
+    client_max_body_size 11m;
+    proxy_request_buffering off;
+    rewrite ^/crm/(.*)$ /$1 break;
+    proxy_pass $crm;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
   location /crm/admin/ {
     rewrite ^/crm/(.*)$ /$1 break;
     proxy_pass $crm;
@@ -92,6 +103,17 @@ server {
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header X-Forwarded-Proto $forwarded_proto;
   }
+  # Verification documents are up to 10 MB each; demomarket checks size and
+  # type itself. Every other client-API request keeps the 1 MB limit.
+  location = /crm/client-api/kyc/documents {
+    client_max_body_size 11m;
+    proxy_request_buffering off;
+    rewrite ^/crm/(.*)$ /$1 break;
+    proxy_pass $crm;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
   location /crm/admin/ {
     rewrite ^/crm/(.*)$ /$1 break;
     proxy_pass $crm;
@@ -137,6 +159,17 @@ server {
   # and can move balances and place trades — is for the gateway alone, which
   # reaches demomarket:5199 directly.
   location /crm/client-api/ {
+    rewrite ^/crm/(.*)$ /$1 break;
+    proxy_pass $crm;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $forwarded_proto;
+  }
+  # Verification documents are up to 10 MB each; demomarket checks size and
+  # type itself. Every other client-API request keeps the 1 MB limit.
+  location = /crm/client-api/kyc/documents {
+    client_max_body_size 11m;
+    proxy_request_buffering off;
     rewrite ^/crm/(.*)$ /$1 break;
     proxy_pass $crm;
     proxy_set_header Host $host;

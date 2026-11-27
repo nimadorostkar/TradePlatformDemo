@@ -90,6 +90,10 @@ services:
       PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET:-}
       # Withdrawals are sent this long after the request (0: staff approve each).
       WITHDRAWAL_AUTO_APPROVE_SECONDS: ${WITHDRAWAL_AUTO_APPROVE_SECONDS:-30}
+      # Seals uploaded verification documents; deploy.sh creates it once.
+      DOCUMENTS_KEY: ${DOCUMENTS_KEY:-}
+      # Verification documents are approved this long after upload (0: staff review each).
+      KYC_AUTO_APPROVE_SECONDS: ${KYC_AUTO_APPROVE_SECONDS:-20}
       # Security alerts by email: off until SMTP_HOST is set in deploy/.env.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}

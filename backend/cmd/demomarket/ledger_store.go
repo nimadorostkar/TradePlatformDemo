@@ -141,6 +141,9 @@ type LedgerStore interface {
 	AdvanceOp(ctx context.Context, id int64, ch opChange) (*MoneyOp, error)
 	LedgerBalances(ctx context.Context, userID int64, currency string) (map[string]int64, error)
 	LedgerEntries(ctx context.Context, userID int64, limit int) ([]LedgerEntry, error)
+	// LedgerStatement gives the wallet's balance (available and held) at
+	// from, and the wallet and hold entries in [from, to), oldest first.
+	LedgerStatement(ctx context.Context, userID int64, currency string, from, to time.Time) (int64, []LedgerEntry, error)
 	// DepositedTotal is the real money a client has paid in: applied
 	// deposits, plus deposits to live accounts from before the ledger.
 	DepositedTotal(ctx context.Context, userID int64) (float64, error)
@@ -504,6 +507,29 @@ func (s *pgStore) LedgerEntries(ctx context.Context, userID int64, limit int) ([
 	return out, rows.Err()
 }
 
+func (s *pgStore) LedgerStatement(ctx context.Context, userID int64, currency string, from, to time.Time) (int64, []LedgerEntry, error) {
+	var opening int64
+	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(SUM(amount_minor),0)::bigint FROM ledger_entries
+		WHERE user_id = $1 AND currency = $2 AND account IN ('wallet','hold') AND created_at < $3`, userID, currency, from).Scan(&opening); err != nil {
+		return 0, nil, err
+	}
+	rows, err := s.pool.Query(ctx, `SELECT id, op_id, user_id, account, currency, amount_minor, created_at, prev_hash, hash FROM ledger_entries
+		WHERE user_id = $1 AND currency = $2 AND account IN ('wallet','hold') AND created_at >= $3 AND created_at < $4 ORDER BY id`, userID, currency, from, to)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer rows.Close()
+	out := []LedgerEntry{}
+	for rows.Next() {
+		var e LedgerEntry
+		if err := rows.Scan(&e.ID, &e.OpID, &e.UserID, &e.Account, &e.Currency, &e.Amount, &e.Created, &e.PrevHash, &e.Hash); err != nil {
+			return 0, nil, err
+		}
+		out = append(out, e)
+	}
+	return opening, out, rows.Err()
+}
+
 func (s *pgStore) DepositedTotal(ctx context.Context, userID int64) (float64, error) {
 	var legacy float64
 	if err := s.pool.QueryRow(ctx, `SELECT COALESCE(SUM(t.amount),0)::float8 FROM transactions t JOIN accounts a ON a.login = t.login
@@ -816,6 +842,26 @@ func (s *memStore) LedgerEntries(_ context.Context, userID int64, limit int) ([]
 		}
 	}
 	return out, nil
+}
+
+func (s *memStore) LedgerStatement(_ context.Context, userID int64, currency string, from, to time.Time) (int64, []LedgerEntry, error) {
+	l := s.ledger
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var opening int64
+	out := []LedgerEntry{}
+	for _, e := range l.entries {
+		if e.UserID != userID || e.Currency != currency || (e.Account != ledgerWallet && e.Account != ledgerHold) {
+			continue
+		}
+		switch {
+		case e.Created.Before(from):
+			opening += e.Amount
+		case e.Created.Before(to):
+			out = append(out, e)
+		}
+	}
+	return opening, out, nil
 }
 
 func (s *memStore) DepositedTotal(ctx context.Context, userID int64) (float64, error) {

@@ -1,0 +1,28 @@
+TEMPLATE: replace this text with your firm's own Client Agreement, reviewed by counsel, before accepting real clients.
+
+## 1. Who we are and what this covers
+This agreement is between you and {{brand}}. It applies to every trading account, wallet and service you open or use through the client area and the trading platforms we provide.
+
+## 2. Your accounts
+You may hold live accounts, which use real money, and demo accounts, which use virtual money only. You are responsible for keeping your sign-in details, second factors and devices secure. Tell us at once if you think someone else has used your account.
+
+## 3. Orders and execution
+You place orders yourself. We execute them on the terms shown on the platform at the time, including prices, spreads, margin requirements and trading hours. Prices can move between the moment you send an order and the moment it is filled.
+
+## 4. Margin and stop-out
+Open positions need margin. If your margin level falls to the stop-out level, positions may be closed without further notice, starting with the one with the largest loss.
+
+## 5. Money in and money out
+Deposits are credited once we receive them. Withdrawals go back to the method you paid with where possible, and otherwise to a verified bank account in your own name. We may ask you to confirm a withdrawal and may pause withdrawals after changes to your security settings.
+
+## 6. Fees
+Any commission, swap or other charge is shown on the platform or in our fee schedule before you trade.
+
+## 7. Verification
+We must verify your identity and address before you can use some services, and we may ask for more information at any time to meet our legal duties.
+
+## 8. Ending the agreement
+You may close your accounts at any time once open positions are closed. We may end this agreement with notice, or at once where the law requires it.
+
+## 9. Changes
+We may change this agreement. When we do, we publish a new version and ask you to accept it before you continue.

@@ -1,0 +1,22 @@
+TEMPLATE: replace this text with your firm's own Risk Disclosure, reviewed by counsel, before accepting real clients.
+
+## Leveraged products are high risk
+Contracts for difference, forex and other leveraged products let you open positions much larger than the money you put up. A small price move can therefore cause a large loss, quickly. You may lose all the money you deposit.
+
+## Leverage works both ways
+With leverage of 1:100, a price move of 1% against you uses up all of the margin behind that position. Losses can exceed the margin set aside for a single trade.
+
+## Markets can gap
+Prices can jump between one quote and the next, for example over a weekend or after news. A stop loss is not a guarantee: your position may close at a worse price than the one you set.
+
+## Stop-out
+If your margin level falls to the stop-out level, positions are closed automatically. This limits further losses but locks in the losses already made.
+
+## Costs
+Spreads, commissions and overnight swaps reduce your results, especially if you trade often or hold positions for a long time.
+
+## Copy trading and signals
+Past results of another trader or strategy do not predict future results. When you copy a strategy, its losses become your losses.
+
+## Only trade what you can afford to lose
+Do not trade with money you need for living costs, and make sure you understand how these products work. If you are unsure, seek independent advice.

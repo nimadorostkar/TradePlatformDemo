@@ -23,6 +23,7 @@ type secEnv struct {
 	users  UserStore
 	sec    *securityService
 	pay    *payments
+	kyc    *kycService
 	broker *demoBroker
 }
 
@@ -67,8 +68,13 @@ func newSecEnvOn(t *testing.T, pg *pgStore) *secEnv {
 		t.Fatal(err)
 	}
 	area.pay = pay
+	kyc, err := newKYC(area)
+	if err != nil {
+		t.Fatal(err)
+	}
+	area.kyc = kyc
 	area.mount(mux)
-	return &secEnv{t: t, mux: mux, users: users, sec: sec, pay: pay, broker: broker}
+	return &secEnv{t: t, mux: mux, users: users, sec: sec, pay: pay, kyc: kyc, broker: broker}
 }
 
 // eachStore runs a test on the in-memory store and, when

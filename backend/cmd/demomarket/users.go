@@ -64,7 +64,10 @@ type User struct {
 	IdentityDocNumber string
 	Address           string
 	PostalCode        string
-	AddressStatus     string // unverified | verified
+	AddressStatus     string // unverified | pending | verified
+	// SuitabilityStatus: the economic profile, appropriateness questionnaire
+	// and tax self-certification of the full level (kyc.go).
+	SuitabilityStatus string
 	UpdatedAt         time.Time
 	// MFAEnabled: an authenticator app is set up (passkeys are listed apart).
 	MFAEnabled bool
@@ -199,16 +202,13 @@ type UserStore interface {
 	// SetTradingPassword stores the bcrypt hash of a per-account platform
 	// password (informational in this demo: the terminal signs in by token).
 	SetTradingPassword(ctx context.Context, userID, login int64, password string) error
-	// SubmitIdentity records the identity step and moves KYC to pending.
-	SubmitIdentity(ctx context.Context, userID int64, docType, docNumber, dateOfBirth string) (*User, error)
-	// SubmitAddress records and (in this demo) verifies the residential address.
-	SubmitAddress(ctx context.Context, userID int64, address, city, postalCode, country string) (*User, error)
 	RecordTransaction(ctx context.Context, t Transaction) (*Transaction, error)
 	// Transactions lists the user's wallet movements, newest first.
 	Transactions(ctx context.Context, userID int64, limit int) ([]Transaction, error)
 	Name() string
 	SecurityStore
 	LedgerStore
+	KYCStore
 }
 
 func normalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
@@ -362,6 +362,10 @@ func openPGStore(ctx context.Context, dsn string) (*pgStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("migrate ledger schema: %w", err)
 	}
+	if _, err := pool.Exec(ctx, kycSchema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate kyc schema: %w", err)
+	}
 	s := &pgStore{pool: pool}
 	if err := s.seed(ctx); err != nil {
 		pool.Close()
@@ -416,11 +420,11 @@ func scanUser(row pgx.Row) (*User, error) {
 
 // userColumns and userFields are the one column list and its scan targets;
 // every user query goes through them so a new column is added in one place.
-const userColumns = `id, email, name, enabled, created_at, last_login_at, phone, country, city, language, timezone, kyc_status, updated_at, date_of_birth, identity_doc_type, identity_doc_number, address, postal_code, address_status, totp_enabled_at IS NOT NULL, withdrawals_held_until`
+const userColumns = `id, email, name, enabled, created_at, last_login_at, phone, country, city, language, timezone, kyc_status, updated_at, date_of_birth, identity_doc_type, identity_doc_number, address, postal_code, address_status, totp_enabled_at IS NOT NULL, withdrawals_held_until, suitability_status`
 
 func userFields(u *User) []any {
 	return []any{&u.ID, &u.Email, &u.Name, &u.Enabled, &u.CreatedAt, &u.LastLoginAt, &u.Phone, &u.Country, &u.City, &u.Language, &u.Timezone, &u.KYCStatus, &u.UpdatedAt,
-		&u.DateOfBirth, &u.IdentityDocType, &u.IdentityDocNumber, &u.Address, &u.PostalCode, &u.AddressStatus, &u.MFAEnabled, &u.WithdrawalsHeldUntil}
+		&u.DateOfBirth, &u.IdentityDocType, &u.IdentityDocNumber, &u.Address, &u.PostalCode, &u.AddressStatus, &u.MFAEnabled, &u.WithdrawalsHeldUntil, &u.SuitabilityStatus}
 }
 
 const accountColumns = `login, user_id, type_id, currency, balance, kind, trading_password_hash <> '', created_at`
@@ -636,6 +640,7 @@ type memStore struct {
 
 	sec    memSecurity
 	ledger *memLedger
+	kyc    memKYC
 }
 
 type session struct {
@@ -697,7 +702,7 @@ func (s *memStore) Register(_ context.Context, email, password string, profile P
 		return nil, errEmailTaken
 	}
 	now := time.Now()
-	u := &User{ID: s.nextID, Email: email, Name: p.Name, Enabled: true, CreatedAt: now, Profile: p, KYCStatus: kycUnverified, AddressStatus: kycUnverified, UpdatedAt: now}
+	u := &User{ID: s.nextID, Email: email, Name: p.Name, Enabled: true, CreatedAt: now, Profile: p, KYCStatus: kycUnverified, AddressStatus: kycUnverified, SuitabilityStatus: kycUnverified, UpdatedAt: now}
 	s.nextID++
 	s.users[u.ID] = u
 	s.hashes[u.ID] = string(hash)

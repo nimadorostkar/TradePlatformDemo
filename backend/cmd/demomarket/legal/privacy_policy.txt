@@ -1,0 +1,19 @@
+TEMPLATE: replace this text with your firm's own Privacy Policy, reviewed by counsel, before accepting real clients.
+
+## What we collect
+Your name, contact details, date of birth, address, identity documents, tax details, answers to our questionnaires, your trading and payment activity, and technical details such as your IP address and the devices you sign in from.
+
+## Why we use it
+To open and run your accounts, to verify who you are, to meet our legal duties (including anti-money-laundering and tax reporting), to keep your account secure, and to answer you when you contact us.
+
+## How we protect it
+Identity documents are encrypted when stored and can be viewed only through short-lived links. Access by our staff is limited to those who need it and is recorded.
+
+## Who we share it with
+Payment providers, identity-verification providers, regulators and tax authorities where the law requires it, and service providers who process data on our behalf under contract. We do not sell your personal data.
+
+## How long we keep it
+For as long as you are a client and afterwards for the period the law requires, which is usually several years after the account is closed.
+
+## Your rights
+You may ask for a copy of your data, ask us to correct it, object to some uses, and, where the law allows, ask us to delete it. Contact support to make a request.

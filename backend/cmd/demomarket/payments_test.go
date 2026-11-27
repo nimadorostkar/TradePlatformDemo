@@ -25,7 +25,7 @@ func (e *secEnv) verifiedBank(email string) {
 }
 
 func (e *secEnv) admin() {
-	e.pay.mountAdmin(e.mux, func(next http.HandlerFunc) http.HandlerFunc {
+	only := func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			if r.Header.Get("Authorization") != "Bearer "+adminTestToken {
 				w.WriteHeader(http.StatusNotFound)
@@ -33,7 +33,9 @@ func (e *secEnv) admin() {
 			}
 			next(w, r)
 		}
-	})
+	}
+	e.pay.mountAdmin(e.mux, only)
+	e.kyc.mountAdmin(e.mux, only)
 }
 
 // form posts the hosted checkout's form; it returns the status and Location.

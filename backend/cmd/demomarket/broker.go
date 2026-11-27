@@ -1229,6 +1229,33 @@ func (b *demoBroker) Deals(login int64, from, to int64, offset, total int) strin
 	return `{"retcode":"0 Done","answer":[` + strings.Join(page(rows, offset, total), ",") + `]}`
 }
 
+// StatementDeals gives an account's deals in [from, to) and its balance at
+// both ends, worked back from the balance now: every deal's profit, swap
+// and commission is what it added to the balance.
+func (b *demoBroker) StatementDeals(login int64, from, to time.Time) (opening, closing float64, deals []deal, ok bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	a, ok := b.acct(login)
+	if !ok {
+		return 0, 0, nil, false
+	}
+	fromMs, toMs := from.UnixMilli(), to.UnixMilli()
+	var since, during float64
+	for _, d := range a.Deals {
+		if d.TimeMsc < fromMs {
+			continue
+		}
+		delta := d.Profit + d.Storage + d.Commission
+		since += delta
+		if d.TimeMsc < toMs {
+			during += delta
+			deals = append(deals, *d)
+		}
+	}
+	opening = round2(a.Balance - since)
+	return opening, round2(opening + during), deals, true
+}
+
 // Account answers /api/user/account/get with the live margin figures.
 func (b *demoBroker) Account(login int64) string {
 	b.mu.Lock()

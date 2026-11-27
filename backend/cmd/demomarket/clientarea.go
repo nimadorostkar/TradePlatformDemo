@@ -59,56 +59,78 @@ func validLeverage(lev int) bool {
 // ── Verification ────────────────────────────────────────────────────────────
 
 // Verification levels and what each unlocks. The numbers are the demo's;
-// the shape — profile, then identity, then address, each raising the
-// deposit ceiling — is every regulated broker's onboarding.
+// the shape — identity, then address, each raising the deposit ceiling,
+// then the full level for what needs an appropriateness test — is every
+// regulated broker's onboarding. A complete profile comes first: it allows
+// withdrawals and the first deposits.
 const (
-	verificationNone     = 0 // fresh sign-up
-	verificationProfile  = 1 // email, phone and personal details in place
-	verificationIdentity = 2 // identity document verified
-	verificationAddress  = 3 // residential address verified
+	kycLevelNone     = 0 // identity not verified yet
+	kycLevelIdentity = 1 // identity document verified
+	kycLevelAddress  = 2 // residential address verified
+	kycLevelFull     = 3 // economic profile, appropriateness and tax details given
 )
-
-var depositLimitByLevel = map[int]float64{
-	verificationNone:     0,
-	verificationProfile:  2000,
-	verificationIdentity: 20000,
-	// verificationAddress: no limit (absent from the map)
-}
-
-// kycReviewDelay is how long the demo's "compliance team" takes: the
-// identity step sits at pending for this long, then verifies itself. A real
-// CRM would have people (or a vendor) here; the admin API can still move
-// the status by hand.
-const kycReviewDelay = 20 * time.Second
 
 func profileComplete(u *User) bool {
 	return u.Name != "" && u.Phone != "" && u.Country != "" && u.City != ""
 }
 
 func verificationLevel(u *User) int {
-	if !profileComplete(u) {
-		return verificationNone
+	switch {
+	case u.KYCStatus != kycVerified:
+		return kycLevelNone
+	case u.AddressStatus != kycVerified:
+		return kycLevelIdentity
+	case u.SuitabilityStatus != kycVerified:
+		return kycLevelAddress
 	}
-	if u.KYCStatus != kycVerified {
-		return verificationProfile
-	}
-	if u.AddressStatus != kycVerified {
-		return verificationIdentity
-	}
-	return verificationAddress
+	return kycLevelFull
 }
 
-// verificationDTO is what the Verification page draws.
-func verificationDTO(u *User, deposited float64) map[string]any {
+// depositLimit is the most the client may deposit in all at their level;
+// false when there is no limit.
+func depositLimit(u *User) (float64, bool) {
+	switch {
+	case !profileComplete(u):
+		return 0, true
+	case verificationLevel(u) == kycLevelNone:
+		return 2000, true
+	case verificationLevel(u) == kycLevelIdentity:
+		return 20000, true
+	}
+	return 0, false
+}
+
+// verificationDTO is what the Verification page draws: each step, its
+// latest review (with the documents in it) and what it unlocks.
+func verificationDTO(u *User, deposited float64, reviews []KYCReview, docs []KYCDocument, autoReview time.Duration) map[string]any {
 	level := verificationLevel(u)
-	limit, limited := depositLimitByLevel[level]
-	var depositLimit any
-	var remaining any
-	if limited {
-		depositLimit = limit
-		remaining = maxf(limit-deposited, 0)
+	var limit, remaining any
+	if l, limited := depositLimit(u); limited {
+		limit, remaining = l, maxf(l-deposited, 0)
+	}
+	latest := latestReviews(reviews)
+	byID := make(map[int64]KYCDocument, len(docs))
+	for _, d := range docs {
+		byID[d.ID] = d
 	}
 	profile := profileComplete(u)
+	// What a step shows as sent: the profile's details, or while a review is
+	// pending the details being checked (they reach the profile on approval).
+	identity := map[string]any{
+		"documentType": u.IdentityDocType, "documentNumber": maskDocument(u.IdentityDocNumber), "dateOfBirth": u.DateOfBirth,
+	}
+	address := map[string]any{"address": u.Address, "city": u.City, "postalCode": u.PostalCode, "country": u.Country}
+	if rv := latest[stepIdentity]; rv != nil && rv.Status == reviewPending {
+		number, _ := rv.Data["documentNumber"].(string)
+		identity = map[string]any{
+			"documentType": rv.Data["documentType"], "documentNumber": maskDocument(number), "dateOfBirth": rv.Data["dateOfBirth"],
+		}
+	}
+	if rv := latest[stepAddress]; rv != nil && rv.Status == reviewPending {
+		address = map[string]any{
+			"address": rv.Data["address"], "city": rv.Data["city"], "postalCode": rv.Data["postalCode"], "country": rv.Data["country"],
+		}
+	}
 	steps := []map[string]any{
 		{
 			"id": "profile", "title": "Confirm email and phone number. Add personal details",
@@ -118,19 +140,24 @@ func verificationDTO(u *User, deposited float64) map[string]any {
 		},
 		{
 			"id": "identity", "title": "Identity verification",
-			"status":  u.KYCStatus,
-			"unlocks": []string{"Deposits up to 20,000 USD"},
-			"submitted": map[string]any{
-				"documentType": u.IdentityDocType, "documentNumber": maskDocument(u.IdentityDocNumber), "dateOfBirth": u.DateOfBirth,
-			},
+			"status":    u.KYCStatus,
+			"unlocks":   []string{"Deposits up to 20,000 USD"},
+			"submitted": identity,
+			"review":    reviewDTO(latest[stepIdentity], byID),
 		},
 		{
 			"id": "address", "title": "Residential address verification",
-			"status":  u.AddressStatus,
-			"unlocks": []string{"Unlimited deposits"},
-			"submitted": map[string]any{
-				"address": u.Address, "city": u.City, "postalCode": u.PostalCode, "country": u.Country,
-			},
+			"status":    u.AddressStatus,
+			"unlocks":   []string{"Unlimited deposits"},
+			"submitted": address,
+			"review":    reviewDTO(latest[stepAddress], byID),
+		},
+		{
+			"id": "suitability", "title": "Experience and tax details",
+			"status":  u.SuitabilityStatus,
+			"unlocks": []string{"Partner programme", "Becoming a strategy provider in copy trading"},
+			"review":  reviewDTO(latest[stepSuitability], byID),
+			"form":    suitabilityForm(),
 		},
 	}
 	complete := 0
@@ -141,14 +168,17 @@ func verificationDTO(u *User, deposited float64) map[string]any {
 	}
 	return map[string]any{
 		"level":              level,
-		"verified":           level == verificationAddress,
+		"verified":           level >= kycLevelAddress,
+		"fullyVerified":      level == kycLevelFull,
+		"profileComplete":    profile,
 		"stepsComplete":      complete,
 		"stepsTotal":         len(steps),
 		"steps":              steps,
-		"depositLimit":       depositLimit, // null = unlimited
+		"depositLimit":       limit, // null = unlimited
 		"depositRemaining":   remaining,
 		"depositedTotal":     round2(deposited),
-		"withdrawalsEnabled": level >= verificationProfile,
+		"withdrawalsEnabled": profile,
+		"autoReviewSeconds":  int(autoReview.Seconds()),
 	}
 }
 
@@ -203,7 +233,10 @@ type clientArea struct {
 	sec *securityService
 	// pay runs the wallet, deposits, withdrawals and transfers
 	// (payments.go); nil only in tests without the security service.
-	pay    *payments
+	pay *payments
+	// kyc takes document uploads and decides the verification steps
+	// (kyc.go); nil only in tests that do not need it.
+	kyc    *kycService
 	write  func(w http.ResponseWriter, status int, v any)
 	bearer func(r *http.Request) string
 }
@@ -378,6 +411,9 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 	if c.pay != nil {
 		c.pay.mount(mux, c)
 	}
+	if c.kyc != nil {
+		c.kyc.mount(mux)
+	}
 
 	mux.HandleFunc("/client-api/transactions", func(w http.ResponseWriter, r *http.Request) {
 		u, ok := c.auth(w, r)
@@ -407,84 +443,28 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 		}
 		c.writeVerification(w, r, u)
 	})
-	mux.HandleFunc("/client-api/verification/identity", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		u, ok := c.auth(w, r)
-		if !ok {
-			return
-		}
-		var req struct {
-			DocumentType   string `json:"documentType"`
-			DocumentNumber string `json:"documentNumber"`
-			DateOfBirth    string `json:"dateOfBirth"`
-		}
-		if !decode(w, r, &req) {
-			return
-		}
-		if !profileComplete(u) {
-			c.write(w, http.StatusConflict, map[string]string{"error": "complete your profile first"})
-			return
-		}
-		updated, err := c.users.SubmitIdentity(r.Context(), u.ID, req.DocumentType, req.DocumentNumber, req.DateOfBirth)
-		if err != nil {
-			c.fail(w, err, "identity")
-			return
-		}
-		c.audit(r, u.ID, "identity_submitted", map[string]any{"documentType": req.DocumentType})
-		if updated.KYCStatus == kycPending {
-			// The demo's compliance review: verified after a short wait, so the
-			// pending state is visible but nobody is stuck in it.
-			id := u.ID
-			time.AfterFunc(kycReviewDelay, func() {
-				if err := c.users.SetKYC(contextBackground(), id, kycVerified); err != nil {
-					log.Printf("client area: auto-verify user %d: %v", id, err)
-				} else {
-					log.Printf("client area: user %d identity verified (demo review)", id)
-				}
-			})
-		}
-		c.writeVerification(w, r, updated)
-	})
-	mux.HandleFunc("/client-api/verification/address", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		u, ok := c.auth(w, r)
-		if !ok {
-			return
-		}
-		var req struct {
-			Address    string `json:"address"`
-			City       string `json:"city"`
-			PostalCode string `json:"postalCode"`
-			Country    string `json:"country"`
-		}
-		if !decode(w, r, &req) {
-			return
-		}
-		if u.KYCStatus != kycVerified {
-			c.write(w, http.StatusConflict, map[string]string{"error": "verify your identity first"})
-			return
-		}
-		updated, err := c.users.SubmitAddress(r.Context(), u.ID, req.Address, req.City, req.PostalCode, req.Country)
-		if err != nil {
-			c.fail(w, err, "address")
-			return
-		}
-		c.audit(r, u.ID, "address_submitted", nil)
-		c.writeVerification(w, r, updated)
-	})
 }
 
 func (c *clientArea) writeVerification(w http.ResponseWriter, r *http.Request, u *User) {
-	deposited, err := c.users.DepositedTotal(r.Context(), u.ID)
+	ctx := r.Context()
+	deposited, err := c.users.DepositedTotal(ctx, u.ID)
 	if err != nil {
 		c.fail(w, err, "verification")
 		return
 	}
-	c.write(w, http.StatusOK, map[string]any{"user": userDTO(u), "verification": verificationDTO(u, deposited)})
+	reviews, err := c.users.KYCReviews(ctx, u.ID)
+	if err != nil {
+		c.fail(w, err, "verification")
+		return
+	}
+	docs, err := c.users.KYCDocuments(ctx, u.ID)
+	if err != nil {
+		c.fail(w, err, "verification")
+		return
+	}
+	var auto time.Duration
+	if c.kyc != nil {
+		auto = c.kyc.autoAfter
+	}
+	c.write(w, http.StatusOK, map[string]any{"user": userDTO(u), "verification": verificationDTO(u, deposited, reviews, docs, auto)})
 }
