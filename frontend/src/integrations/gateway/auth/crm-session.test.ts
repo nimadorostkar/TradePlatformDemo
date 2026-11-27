@@ -305,19 +305,27 @@ describe('CrmAuthSession keep-me-signed-in', () => {
   }
 
   // The choice has to reach BOTH requests. /login sets the cookie lifetime,
-  // but /crmlogin mints the CRM token those cookies carry — and every restore
-  // re-presents that token to re-mint the 30-minute gateway JWT. A 30-day
-  // cookie around a short-session CRM token ends as a password prompt, which
-  // is precisely what the trader unchecked the box to avoid.
-  it.each([true, false])(
-    'sends the remember choice (%s) to crmlogin and login',
-    async (remember) => {
-      const fetchImpl = vi
-        .fn()
-        .mockImplementation(() => Promise.resolve(jsonResponse({ token: jwt('1010') })));
-      await signInSession(fetchImpl).signIn('a@b.c', 'pw', { remember });
+  // but the CRM sign-in mints the CRM token those cookies carry — and every
+  // restore re-presents that token to re-mint the 30-minute gateway JWT. A
+  // 30-day cookie around a short-session CRM token ends as a password prompt,
+  // which is precisely what the trader unchecked the box to avoid.
+  function answers(fetchImpl: ReturnType<typeof vi.fn>, crm: unknown) {
+    fetchImpl.mockImplementation((url: string) =>
+      Promise.resolve(
+        jsonResponse(String(url).includes('/client-api/') ? crm : { token: jwt('1010') }),
+      ),
+    );
+  }
 
-      expect(bodyOf(fetchImpl, '/api/Authentication/crmlogin').Remember).toBe(remember);
+  it.each([true, false])(
+    'sends the remember choice (%s) to the CRM sign-in and login',
+    async (remember) => {
+      const fetchImpl = vi.fn();
+      answers(fetchImpl, { accessToken: 'crm-token' });
+      const outcome = await signInSession(fetchImpl).signIn('a@b.c', 'pw', { remember });
+
+      expect(outcome.status).toBe('signed-in');
+      expect(bodyOf(fetchImpl, '/client-api/login').rememberMe).toBe(remember);
       expect(bodyOf(fetchImpl, '/api/Authentication/login').Remember).toBe(remember);
     },
   );
@@ -325,13 +333,119 @@ describe('CrmAuthSession keep-me-signed-in', () => {
   // Signing in without the option at all is the un-remembered case, not an
   // absent one: the gateway must hear "false" rather than guess a default.
   it('treats an absent option as not remembered', async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockImplementation(() => Promise.resolve(jsonResponse({ token: jwt('1010') })));
+    const fetchImpl = vi.fn();
+    answers(fetchImpl, { accessToken: 'crm-token' });
     await signInSession(fetchImpl).signIn('a@b.c', 'pw');
 
-    expect(bodyOf(fetchImpl, '/api/Authentication/crmlogin').Remember).toBe(false);
+    expect(bodyOf(fetchImpl, '/client-api/login').rememberMe).toBe(false);
     expect(bodyOf(fetchImpl, '/api/Authentication/login').Remember).toBe(false);
+  });
+});
+
+describe('CrmAuthSession two-step sign-in', () => {
+  function sessionWith(
+    fetchImpl: ReturnType<typeof vi.fn>,
+    store = new TokenStore({ legacyStorage: false }),
+  ) {
+    return new CrmAuthSession({
+      gatewayBaseUrl: 'https://trade.example/gateway',
+      crmBaseUrl: 'https://trade.example/crm',
+      tokenStore: store,
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+  }
+
+  it('signs in at the CRM directly, naming the device', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockImplementation((url: string) =>
+        Promise.resolve(
+          jsonResponse(
+            url.includes('/client-api/') ? { accessToken: 'crm-token' } : { token: jwt('1010') },
+          ),
+        ),
+      );
+    await sessionWith(fetchImpl).signIn('a@b.c', 'pw');
+    const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://trade.example/crm/client-api/login');
+    expect((init.headers as Record<string, string>)['X-Device-Id']).toMatch(
+      /^[A-Za-z0-9_-]{8,64}$/,
+    );
+    expect(fetchImpl.mock.calls.some(([u]) => String(u).endsWith('/crmlogin'))).toBe(false);
+  });
+
+  it('asks for the second factor and mints no gateway session until it is given', async () => {
+    const store = new TokenStore({ legacyStorage: false });
+    const fetchImpl = vi.fn().mockImplementation((url: string) => {
+      if (url.endsWith('/client-api/login')) {
+        return Promise.resolve(
+          jsonResponse({
+            mfaRequired: true,
+            mfaToken: 'mfa-1',
+            methods: ['totp', 'recovery', 'sms'],
+          }),
+        );
+      }
+      if (url.endsWith('/client-api/login/mfa')) {
+        return Promise.resolve(jsonResponse({ accessToken: 'crm-after-mfa' }));
+      }
+      return Promise.resolve(jsonResponse({ token: jwt('1010') }));
+    });
+    const session = sessionWith(fetchImpl, store);
+
+    const outcome = await session.signIn('a@b.c', 'pw', { remember: true });
+    expect(outcome).toEqual({
+      status: 'mfa-required',
+      challenge: { mfaToken: 'mfa-1', methods: ['totp', 'recovery'] },
+    });
+    expect(store.get()).toBeNull();
+    expect(
+      fetchImpl.mock.calls.some(([u]) => String(u).endsWith('/api/Authentication/login')),
+    ).toBe(false);
+
+    if (outcome.status !== 'mfa-required') throw new Error('unreachable');
+    await session.completeMfa(outcome.challenge, { method: 'totp', code: '123456' });
+
+    const mfaCall = fetchImpl.mock.calls.find(([u]) => String(u).endsWith('/client-api/login/mfa'));
+    expect(JSON.parse(String((mfaCall![1] as RequestInit).body))).toEqual({
+      mfaToken: 'mfa-1',
+      method: 'totp',
+      code: '123456',
+    });
+    const exchange = fetchImpl.mock.calls.find(([u]) =>
+      String(u).endsWith('/api/Authentication/login'),
+    );
+    const body = JSON.parse(String((exchange![1] as RequestInit).body)) as Record<string, unknown>;
+    expect(body).toMatchObject({ Username: 'a@b.c', CRMToken: 'crm-after-mfa', Remember: true });
+    expect(store.get()?.crmToken).toBe('crm-after-mfa');
+  });
+
+  it("shows the CRM's own message for a wrong code", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ code: 'mfa_invalid', error: 'That code is not right.' }), {
+        status: 401,
+      }),
+    );
+    await expect(
+      sessionWith(fetchImpl).completeMfa(
+        { mfaToken: 'm', methods: ['totp'] },
+        { method: 'totp', code: '000000' },
+      ),
+    ).rejects.toMatchObject({
+      kind: 'unauthorized',
+      code: 'auth.mfa_invalid',
+      message: 'That code is not right.',
+    });
+  });
+
+  it('ends the CRM session too when signing out', () => {
+    const store = new TokenStore({ legacyStorage: false });
+    store.set({ gatewayToken: jwt('1010'), crmToken: 'crm-token', expiresAt: null });
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    sessionWith(fetchImpl, store).signOut();
+    const logout = fetchImpl.mock.calls.find(([u]) => String(u).endsWith('/client-api/logout'));
+    expect((logout![1] as RequestInit).headers).toEqual({ Authorization: 'Bearer crm-token' });
+    expect(store.get()).toBeNull();
   });
 });
 

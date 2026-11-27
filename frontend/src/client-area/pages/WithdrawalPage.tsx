@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { ClientTransaction } from '../api';
 import {
+  formatDateTime,
   formatMoney,
   useCatalogue,
   useClientAreaApi,
   useInvalidateMoney,
+  useSecurity,
   useVerification,
 } from '../hooks';
 import { ROUTES, useLinkClick } from '../router';
@@ -27,8 +29,11 @@ export default function WithdrawalPage() {
       await invalidate();
     },
   });
+  const security = useSecurity();
   const v = verification.data?.verification;
   const goVerify = useLinkClick(ROUTES.verification);
+  const goSecurity = useLinkClick(ROUTES.security);
+  const heldUntil = security.data?.withdrawalsHeldUntil ?? null;
 
   return (
     <>
@@ -45,7 +50,16 @@ export default function WithdrawalPage() {
         max={(a) => a.marginFree}
         maxLabel="Free margin"
         blocked={
-          v && !v.withdrawalsEnabled ? (
+          heldUntil ? (
+            <span>
+              Withdrawals are paused until {formatDateTime(heldUntil)} after a recent change to how
+              you sign in or how we contact you. If that was not you,{' '}
+              <a href={ROUTES.security} onClick={goSecurity} className="font-medium underline">
+                secure your account
+              </a>
+              .
+            </span>
+          ) : v && !v.withdrawalsEnabled ? (
             <span>
               Withdrawals unlock after the first verification step.{' '}
               <a href={ROUTES.verification} onClick={goVerify} className="font-medium underline">
@@ -74,6 +88,7 @@ export default function WithdrawalPage() {
           <Card className="p-5">
             <SectionTitle>Good to know</SectionTitle>
             <ul className="list-disc space-y-1.5 pl-4 text-sm text-text-secondary">
+              <li>Each withdrawal asks you to confirm it is you.</li>
               <li>Withdrawals are processed instantly on this demo platform.</li>
               <li>Demo accounts hold virtual money and cannot be withdrawn from.</li>
               <li>The amount cannot exceed the account's free margin.</li>

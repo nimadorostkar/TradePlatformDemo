@@ -230,8 +230,17 @@ func depositedTotal(txs []Transaction, accounts map[int64]Account) float64 {
 type clientArea struct {
 	users  UserStore
 	broker *demoBroker
+	// sec gates withdrawals (hold, step-up) and keeps the activity log; nil
+	// only in tests that exercise the money paths alone.
+	sec    *securityService
 	write  func(w http.ResponseWriter, status int, v any)
 	bearer func(r *http.Request) string
+}
+
+func (c *clientArea) audit(r *http.Request, userID int64, kind string, detail map[string]any) {
+	if c.sec != nil {
+		c.sec.audit(r, userID, kind, detail)
+	}
 }
 
 func transactionDTO(t Transaction) map[string]any {
@@ -257,11 +266,16 @@ func (c *clientArea) accountsByLogin(r *http.Request, userID int64) (map[int64]A
 }
 
 func (c *clientArea) auth(w http.ResponseWriter, r *http.Request) (*User, bool) {
-	u, ok := c.users.UserBySession(r.Context(), c.bearer(r))
+	token := c.bearer(r)
+	u, ok := c.users.UserBySession(r.Context(), token)
 	if !ok {
 		w.WriteHeader(http.StatusUnauthorized)
+		return nil, false
 	}
-	return u, ok
+	if c.sec != nil {
+		c.sec.touch(r, token)
+	}
+	return u, true
 }
 
 func (c *clientArea) fail(w http.ResponseWriter, err error, what string) {
@@ -353,6 +367,7 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 		c.broker.Reset(a.Login, balance)
 		c.broker.SetLeverage(a.Login, req.Leverage)
 		log.Printf("client area: user %d opened %s %s account %d (1:%d)", u.ID, a.Kind, typ.Title, a.Login, req.Leverage)
+		c.audit(r, u.ID, "account_opened", map[string]any{"login": a.Login, "kind": a.Kind, "type": typ.Title, "leverage": req.Leverage})
 		row := accountDTO(*a, c.broker)
 		row["isEnabled"] = true
 		c.write(w, http.StatusCreated, row)
@@ -385,6 +400,7 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 			c.fail(w, err, "trading password")
 			return
 		}
+		c.audit(r, u.ID, "trading_password_changed", map[string]any{"login": login})
 		c.write(w, http.StatusOK, map[string]bool{"changed": true})
 	})
 
@@ -452,6 +468,7 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 			c.fail(w, err, "identity")
 			return
 		}
+		c.audit(r, u.ID, "identity_submitted", map[string]any{"documentType": req.DocumentType})
 		if updated.KYCStatus == kycPending {
 			// The demo's compliance review: verified after a short wait, so the
 			// pending state is visible but nobody is stuck in it.
@@ -493,6 +510,7 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 			c.fail(w, err, "address")
 			return
 		}
+		c.audit(r, u.ID, "address_submitted", nil)
 		c.writeVerification(w, r, updated)
 	})
 }
@@ -592,6 +610,7 @@ func (c *clientArea) money(w http.ResponseWriter, r *http.Request, kind string) 
 			return
 		}
 		log.Printf("client area: user %d deposited %.2f to %d via %s", u.ID, amount, a.Login, req.Method)
+		c.audit(r, u.ID, "deposit", map[string]any{"login": a.Login, "amount": amount, "currency": a.Currency, "method": req.Method})
 		c.write(w, http.StatusCreated, map[string]any{"transaction": transactionDTO(*t), "balance": c.balanceOf(a.Login)})
 
 	case "withdrawal":
@@ -612,6 +631,12 @@ func (c *clientArea) money(w http.ResponseWriter, r *http.Request, kind string) 
 			c.write(w, http.StatusForbidden, map[string]any{"error": "complete your profile to enable withdrawals", "code": "verification_required"})
 			return
 		}
+		// No hold in force after a security change, and a fresh confirmation
+		// for this withdrawal. Checked last so nobody confirms a request that
+		// would be refused anyway.
+		if c.sec != nil && !c.sec.allowWithdrawal(w, r, u) {
+			return
+		}
 		rc := c.broker.Balance(a.Login, -amount, "Withdrawal · "+req.Method)
 		if strings.Contains(rc, "10019") {
 			c.write(w, http.StatusUnprocessableEntity, map[string]string{"error": "not enough free margin on the account"})
@@ -627,6 +652,7 @@ func (c *clientArea) money(w http.ResponseWriter, r *http.Request, kind string) 
 			return
 		}
 		log.Printf("client area: user %d withdrew %.2f from %d via %s", u.ID, amount, a.Login, req.Method)
+		c.audit(r, u.ID, "withdrawal", map[string]any{"login": a.Login, "amount": amount, "currency": a.Currency, "method": req.Method})
 		c.write(w, http.StatusCreated, map[string]any{"transaction": transactionDTO(*t), "balance": c.balanceOf(a.Login)})
 
 	case "transfer":
@@ -670,6 +696,7 @@ func (c *clientArea) money(w http.ResponseWriter, r *http.Request, kind string) 
 			return
 		}
 		log.Printf("client area: user %d transferred %.2f from %d to %d", u.ID, amount, from.Login, to.Login)
+		c.audit(r, u.ID, "transfer", map[string]any{"from": from.Login, "to": to.Login, "amount": amount, "currency": from.Currency})
 		c.write(w, http.StatusCreated, map[string]any{
 			"transactions": []map[string]any{transactionDTO(*out), transactionDTO(*in)},
 			"balances":     map[string]float64{strconv.FormatInt(from.Login, 10): c.balanceOf(from.Login), strconv.FormatInt(to.Login, 10): c.balanceOf(to.Login)},

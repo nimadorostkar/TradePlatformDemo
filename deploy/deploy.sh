@@ -71,6 +71,10 @@ fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
+# Passkeys belong to the client area's host (the public origin's without one).
+PORTAL_URL="${CLIENT_AREA_ORIGIN:-$PUBLIC_ORIGIN}"
+WEBAUTHN_RP_ID="${PORTAL_URL#*://}"; WEBAUTHN_RP_ID="${WEBAUTHN_RP_ID%%[:/]*}"
+WEBAUTHN_ORIGINS="$PORTAL_URL"
 PUBLIC_WS_ORIGIN="${PUBLIC_ORIGIN/http:\/\//ws://}"; PUBLIC_WS_ORIGIN="${PUBLIC_WS_ORIGIN/https:\/\//wss://}"
 case "$PUBLIC_ORIGIN" in https://*) APP_ENV=production ;; *) APP_ENV=staging ;; esac
 
@@ -152,6 +156,15 @@ upsert() { local file="\$1" key="\$2" value="\$3"; if grep -q "^\${key}=" "\$fil
 upsert .env TERMINAL_HOST '$TERMINAL_HOST'
 upsert .env CLIENT_AREA_HOST '$CLIENT_AREA_HOST'
 upsert .env EDGE_PORT '$EDGE_PORT'
+# demomarket's SECURITY_KEY seals MFA secrets: made once, never rotated by a deploy.
+if ! grep -q '^SECURITY_KEY=.\{64,\}' .env; then
+  sed -i '/^SECURITY_KEY=/d' .env
+  printf 'SECURITY_KEY=%s\n' "\$(openssl rand -hex 32)" >> .env
+  echo "  SECURITY_KEY created"
+fi
+upsert .env WEBAUTHN_RP_ID '$WEBAUTHN_RP_ID'
+upsert .env WEBAUTHN_ORIGINS '$WEBAUTHN_ORIGINS'
+upsert .env PORTAL_URL '$PORTAL_URL'
 upsert gateway.env SESSION_COOKIE_DOMAIN '$COOKIE_DOMAIN'
 # The gateway's WebSocket origin allowlist must name every origin the
 # terminal is served on; entries added by hand (an upcoming domain) are kept.

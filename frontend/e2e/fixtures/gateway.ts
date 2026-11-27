@@ -191,6 +191,8 @@ export async function installGatewayRoutes(
   // the reconnect/stale specs assert.
   await page.routeWebSocket(/\/ws/, (ws) => ws.close());
 
+  // The sign-in goes to the CRM directly (it can ask for a second factor).
+  await page.route('**/client-api/login', (route) => json(route, { accessToken: 'crm-token-e2e' }));
   await page.route('**/api/Authentication/crmlogin', (route) =>
     json(route, { token: 'crm-token-e2e' }),
   );

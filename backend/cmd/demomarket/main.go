@@ -120,7 +120,16 @@ func userDTO(u *User) map[string]any {
 		"kycStatus": u.KYCStatus, "createdAt": u.CreatedAt, "updatedAt": u.UpdatedAt,
 		"dateOfBirth": u.DateOfBirth, "address": u.Address, "postalCode": u.PostalCode,
 		"addressStatus": u.AddressStatus, "verificationLevel": verificationLevel(u),
+		"mfaEnabled": u.MFAEnabled, "withdrawalsHeldUntil": activeHold(u),
 	}
+}
+
+// activeHold is the end of a withdrawal hold still in force, else nil.
+func activeHold(u *User) any {
+	if u.WithdrawalsHeldUntil != nil && time.Now().Before(*u.WithdrawalsHeldUntil) {
+		return u.WithdrawalsHeldUntil.UTC()
+	}
+	return nil
 }
 
 // contextBackground is the context for work no request is waiting on.
@@ -405,20 +414,16 @@ func main() {
 		w.WriteHeader(status)
 		_ = json.NewEncoder(w).Encode(v)
 	}
-	mux.HandleFunc("/client-api/login", func(w http.ResponseWriter, r *http.Request) {
-		var req struct{ Email, Password string }
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
-		_, token, err := users.Authenticate(r.Context(), req.Email, req.Password)
-		switch {
-		case err == nil:
-			writeJSON(w, http.StatusOK, map[string]string{"accessToken": token})
-		case errors.Is(err, errBadCredentials), errors.Is(err, errDisabled):
-			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
-		default:
-			log.Printf("users: login: %v", err)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "user store unavailable"})
-		}
-	})
+	bearer := func(r *http.Request) string {
+		return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	}
+	// Sign-in, second factors, passkeys, step-up, sessions and the activity
+	// log (security.go). A database deployment must configure SECURITY_KEY.
+	sec, err := newSecurityService(users, os.Getenv("USERS_DSN") != "", writeJSON, bearer)
+	if err != nil {
+		log.Fatalf("security: %v", err)
+	}
+	sec.mount(mux)
 	// Self-service registration: a new user with one funded demo account.
 	mux.HandleFunc("/client-api/register", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
@@ -430,6 +435,10 @@ func main() {
 			Profile
 		}
 		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
+		if err := checkNewPassword(req.Password, req.Email); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": strings.TrimPrefix(err.Error(), "invalid input: ")})
+			return
+		}
 		u, err := users.Register(r.Context(), req.Email, req.Password, req.Profile)
 		switch {
 		case err == nil:
@@ -441,6 +450,7 @@ func main() {
 				// from any book a previous holder of the number left behind.
 				broker.Reset(a.Login, a.Balance)
 			}
+			sec.audit(r, u.ID, "registered", nil)
 			writeJSON(w, http.StatusCreated, map[string]any{"id": u.ID, "email": u.Email, "name": u.Name, "accounts": logins, "user": userDTO(u)})
 		case errors.Is(err, errEmailTaken):
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "email already registered"})
@@ -451,9 +461,6 @@ func main() {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "user store unavailable"})
 		}
 	})
-	bearer := func(r *http.Request) string {
-		return strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-	}
 	mux.HandleFunc("/client-api/accounts", func(w http.ResponseWriter, r *http.Request) {
 		u, ok := users.UserBySession(r.Context(), bearer(r))
 		if !ok {
@@ -474,66 +481,8 @@ func main() {
 		}
 		writeJSON(w, http.StatusOK, out)
 	})
-	// The user's own profile: GET reads it, PUT/PATCH replaces the editable
-	// fields (name, phone, country, city, language, timezone).
-	mux.HandleFunc("/client-api/me", func(w http.ResponseWriter, r *http.Request) {
-		u, ok := users.UserBySession(r.Context(), bearer(r))
-		if !ok {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		switch r.Method {
-		case http.MethodGet:
-			writeJSON(w, http.StatusOK, userDTO(u))
-		case http.MethodPut, http.MethodPatch:
-			var p Profile
-			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&p); err != nil {
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
-				return
-			}
-			updated, err := users.UpdateProfile(r.Context(), u.ID, p)
-			switch {
-			case err == nil:
-				writeJSON(w, http.StatusOK, userDTO(updated))
-			case errors.Is(err, errInvalidInput):
-				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-			default:
-				log.Printf("users: update profile: %v", err)
-				writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "user store unavailable"})
-			}
-		default:
-			w.WriteHeader(http.StatusMethodNotAllowed)
-		}
-	})
-	// POST {currentPassword, newPassword}: other sessions are revoked.
-	mux.HandleFunc("/client-api/password", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			w.WriteHeader(http.StatusMethodNotAllowed)
-			return
-		}
-		u, ok := users.UserBySession(r.Context(), bearer(r))
-		if !ok {
-			w.WriteHeader(http.StatusUnauthorized)
-			return
-		}
-		var req struct{ CurrentPassword, NewPassword string }
-		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req)
-		err := users.ChangePassword(r.Context(), u.ID, req.CurrentPassword, req.NewPassword, bearer(r))
-		switch {
-		case err == nil:
-			writeJSON(w, http.StatusOK, map[string]bool{"changed": true})
-		case errors.Is(err, errBadCredentials):
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "current password is wrong"})
-		case errors.Is(err, errInvalidInput):
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
-		default:
-			log.Printf("users: change password: %v", err)
-			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "user store unavailable"})
-		}
-	})
-
 	// ── Client area: accounts, wallet, verification ──────────────────────────
-	(&clientArea{users: users, broker: broker, write: writeJSON, bearer: bearer}).mount(mux)
+	(&clientArea{users: users, broker: broker, sec: sec, write: writeJSON, bearer: bearer}).mount(mux)
 	mountPortalConfig(mux, writeJSON)
 
 	// ── Admin (ADMIN_TOKEN): list users, enable/disable ──────────────────────
@@ -571,6 +520,8 @@ func main() {
 	mux.HandleFunc("/admin/users/", adminOnly(func(w http.ResponseWriter, r *http.Request) {
 		// POST /admin/users/{id}/enabled {"enabled": false}
 		// POST /admin/users/{id}/kyc     {"status": "verified"}
+		// POST /admin/users/{id}/security-reset — remove second factors, sign out
+		//                                   everywhere, pause withdrawals
 		// POST /admin/users/{id}/reset   — the user's accounts back to their
 		//                                   funded, empty starting state
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/admin/users/"), "/")
@@ -598,6 +549,18 @@ func main() {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "status must be unverified, pending or verified"})
 			default:
 				w.WriteHeader(http.StatusNotFound)
+			}
+		case "security-reset":
+			// The client lost their authenticator app and recovery codes.
+			switch err := sec.resetSecurity(r, id); {
+			case err == nil:
+				log.Printf("admin: user %d sign-in security reset", id)
+				writeJSON(w, http.StatusOK, map[string]any{"id": id, "reset": true})
+			case errors.Is(err, errNotFound):
+				w.WriteHeader(http.StatusNotFound)
+			default:
+				log.Printf("admin: security reset %d: %v", id, err)
+				w.WriteHeader(http.StatusInternalServerError)
 			}
 		case "reset":
 			accounts, err := users.Accounts(r.Context(), id)

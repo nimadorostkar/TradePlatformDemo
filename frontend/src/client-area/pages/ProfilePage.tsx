@@ -80,7 +80,7 @@ export default function ProfilePage() {
             </div>
           </dl>
           <p className="mt-4 text-xs text-text-muted">
-            Your password is under{' '}
+            Your password, two-step verification and signed-in devices are under{' '}
             <a
               href={ROUTES.security}
               onClick={toSecurity}
@@ -108,6 +108,9 @@ function ProfileForm({ user }: { user: ClientUser }) {
     timezone: user.timezone || 'UTC',
   });
   const [saved, setSaved] = useState(false);
+  // A changed phone number pauses withdrawals; say so beside "saved".
+  const [phoneChanged, setPhoneChanged] = useState(false);
+  const [heldUntil, setHeldUntil] = useState<string | null>(null);
   useEffect(() => {
     setForm({
       name: user.name,
@@ -122,8 +125,11 @@ function ProfileForm({ user }: { user: ClientUser }) {
   const save = useMutation({
     mutationFn: () => api.updateProfile(form),
     onSuccess: (updated) => {
+      setPhoneChanged(user.phone.trim() !== '' && updated.phone !== user.phone);
+      setHeldUntil(updated.withdrawalsHeldUntil ?? null);
       queryClient.setQueryData(paKeys.me, updated);
       void queryClient.invalidateQueries({ queryKey: paKeys.verification });
+      void queryClient.invalidateQueries({ queryKey: paKeys.security });
       setSaved(true);
     },
   });
@@ -207,6 +213,9 @@ function ProfileForm({ user }: { user: ClientUser }) {
       {saved && (
         <Notice tone="success" className="mt-4">
           Profile saved.
+          {phoneChanged && heldUntil
+            ? ` Your phone number changed, so withdrawals are paused until ${formatDateTime(heldUntil)}.`
+            : ''}
         </Notice>
       )}
       <div className="mt-5">

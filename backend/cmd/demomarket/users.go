@@ -66,6 +66,11 @@ type User struct {
 	PostalCode        string
 	AddressStatus     string // unverified | verified
 	UpdatedAt         time.Time
+	// MFAEnabled: an authenticator app is set up (passkeys are listed apart).
+	MFAEnabled bool
+	// WithdrawalsHeldUntil: a recent change to how the account signs in or is
+	// contacted pauses withdrawals until then (security.go).
+	WithdrawalsHeldUntil *time.Time
 }
 
 // Profile is the part of a user record the user may edit themselves.
@@ -202,6 +207,7 @@ type UserStore interface {
 	// Transactions lists the user's wallet movements, newest first.
 	Transactions(ctx context.Context, userID int64, limit int) ([]Transaction, error)
 	Name() string
+	SecurityStore
 }
 
 func normalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
@@ -232,6 +238,23 @@ func newSessionToken() (token, hash string, err error) {
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
+}
+
+// authenticate is a password sign-in with no second factor: the store's
+// check, then a remembered session. The HTTP sign-in (security.go) does the
+// same in two steps so it can ask for a second factor in between.
+func authenticate(ctx context.Context, s UserStore, email, password string) (*User, string, error) {
+	u, err := s.VerifyPassword(ctx, email, password)
+	if err != nil {
+		return nil, "", err
+	}
+	token, err := s.CreateSession(ctx, u.ID, SessionMeta{Remember: true})
+	if err != nil {
+		return nil, "", err
+	}
+	now := time.Now()
+	u.LastLoginAt = &now
+	return u, token, nil
 }
 
 // The seed: the demo user every environment starts with, so the documented
@@ -330,6 +353,10 @@ func openPGStore(ctx context.Context, dsn string) (*pgStore, error) {
 		pool.Close()
 		return nil, fmt.Errorf("migrate users schema: %w", err)
 	}
+	if _, err := pool.Exec(ctx, securitySchema); err != nil {
+		pool.Close()
+		return nil, fmt.Errorf("migrate security schema: %w", err)
+	}
 	s := &pgStore{pool: pool}
 	if err := s.seed(ctx); err != nil {
 		pool.Close()
@@ -384,11 +411,11 @@ func scanUser(row pgx.Row) (*User, error) {
 
 // userColumns and userFields are the one column list and its scan targets;
 // every user query goes through them so a new column is added in one place.
-const userColumns = `id, email, name, enabled, created_at, last_login_at, phone, country, city, language, timezone, kyc_status, updated_at, date_of_birth, identity_doc_type, identity_doc_number, address, postal_code, address_status`
+const userColumns = `id, email, name, enabled, created_at, last_login_at, phone, country, city, language, timezone, kyc_status, updated_at, date_of_birth, identity_doc_type, identity_doc_number, address, postal_code, address_status, totp_enabled_at IS NOT NULL, withdrawals_held_until`
 
 func userFields(u *User) []any {
 	return []any{&u.ID, &u.Email, &u.Name, &u.Enabled, &u.CreatedAt, &u.LastLoginAt, &u.Phone, &u.Country, &u.City, &u.Language, &u.Timezone, &u.KYCStatus, &u.UpdatedAt,
-		&u.DateOfBirth, &u.IdentityDocType, &u.IdentityDocNumber, &u.Address, &u.PostalCode, &u.AddressStatus}
+		&u.DateOfBirth, &u.IdentityDocType, &u.IdentityDocNumber, &u.Address, &u.PostalCode, &u.AddressStatus, &u.MFAEnabled, &u.WithdrawalsHeldUntil}
 }
 
 const accountColumns = `login, user_id, type_id, currency, balance, kind, trading_password_hash <> '', created_at`
@@ -406,38 +433,7 @@ func qualifiedUserColumns(alias string) string {
 }
 
 func (s *pgStore) Authenticate(ctx context.Context, email, password string) (*User, string, error) {
-	email = normalizeEmail(email)
-	var u User
-	var hash string
-	err := s.pool.QueryRow(ctx, `SELECT `+userColumns+`, password_hash FROM users WHERE email = $1`, email).
-		Scan(append(userFields(&u), &hash)...)
-	if errors.Is(err, pgx.ErrNoRows) {
-		// Same cost as a real comparison, so timing does not reveal which
-		// emails exist.
-		_ = bcrypt.CompareHashAndPassword([]byte("$2a$10$0123456789012345678901uZ4jn3q4pM0fYbF0O7KM0oTz6aMyeYq"), []byte(password))
-		return nil, "", errBadCredentials
-	}
-	if err != nil {
-		return nil, "", err
-	}
-	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) != nil {
-		return nil, "", errBadCredentials
-	}
-	if !u.Enabled {
-		return nil, "", errDisabled
-	}
-	token, tokenHash, err := newSessionToken()
-	if err != nil {
-		return nil, "", err
-	}
-	now := time.Now()
-	if _, err := s.pool.Exec(ctx, `INSERT INTO sessions (token_hash, user_id, expires_at) VALUES ($1,$2,$3)`, tokenHash, u.ID, now.Add(sessionTTL)); err != nil {
-		return nil, "", err
-	}
-	_, _ = s.pool.Exec(ctx, `UPDATE users SET last_login_at = $2 WHERE id = $1`, u.ID, now)
-	_, _ = s.pool.Exec(ctx, `DELETE FROM sessions WHERE expires_at < now()`)
-	u.LastLoginAt = &now
-	return &u, token, nil
+	return authenticate(ctx, s, email, password)
 }
 
 func (s *pgStore) Register(ctx context.Context, email, password string, profile Profile) (*User, error) {
@@ -632,15 +628,23 @@ type memStore struct {
 
 	transactions []Transaction
 	nextTxID     int64
+
+	sec memSecurity
 }
 
 type session struct {
 	userID    int64
 	expiresAt time.Time
+	createdAt time.Time
+	lastSeen  time.Time
+	ip        string
+	userAgent string
+	deviceKey string
+	method    string
 }
 
 func newMemStore() *memStore {
-	s := &memStore{users: map[int64]*User{}, hashes: map[int64]string{}, byEmail: map[string]int64{}, accounts: map[int64]Account{}, sessions: map[string]session{}, nextID: 1, nextLogin: 100001}
+	s := &memStore{users: map[int64]*User{}, hashes: map[int64]string{}, byEmail: map[string]int64{}, accounts: map[int64]Account{}, sessions: map[string]session{}, nextID: 1, nextLogin: 100001, sec: newMemSecurity()}
 	u, _ := s.Register(context.Background(), seedEmail, seedPassword, seedProfile)
 	if u != nil {
 		// Replace the auto-created account with the documented seed set.
@@ -664,26 +668,8 @@ func newMemStore() *memStore {
 
 func (s *memStore) Name() string { return "in-memory (set USERS_DSN for PostgreSQL)" }
 
-func (s *memStore) Authenticate(_ context.Context, email, password string) (*User, string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	id, ok := s.byEmail[normalizeEmail(email)]
-	if !ok || bcrypt.CompareHashAndPassword([]byte(s.hashes[id]), []byte(password)) != nil {
-		return nil, "", errBadCredentials
-	}
-	u := s.users[id]
-	if !u.Enabled {
-		return nil, "", errDisabled
-	}
-	token, hash, err := newSessionToken()
-	if err != nil {
-		return nil, "", err
-	}
-	now := time.Now()
-	s.sessions[hash] = session{userID: id, expiresAt: now.Add(sessionTTL)}
-	u.LastLoginAt = &now
-	copy := *u
-	return &copy, token, nil
+func (s *memStore) Authenticate(ctx context.Context, email, password string) (*User, string, error) {
+	return authenticate(ctx, s, email, password)
 }
 
 func (s *memStore) Register(_ context.Context, email, password string, profile Profile) (*User, error) {

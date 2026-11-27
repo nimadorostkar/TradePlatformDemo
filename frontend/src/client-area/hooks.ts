@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useServices } from '@/app/providers/services';
 import { env } from '@/app/config/env';
 import { ClientAreaApi, type AccountKind, type ClientAccount } from './api';
+import { requestStepUp } from './step-up';
 
 /**
  * Data hooks for the client area. Everything is React Query keyed under
@@ -19,11 +20,18 @@ export const paKeys = {
   transactions: ['pa', 'transactions'] as const,
   verification: ['pa', 'verification'] as const,
   config: ['pa', 'config'] as const,
+  security: ['pa', 'security'] as const,
+  sessions: ['pa', 'security', 'sessions'] as const,
+  activity: ['pa', 'security', 'activity'] as const,
+  passkeys: ['pa', 'security', 'passkeys'] as const,
 };
 
 export function useClientAreaApi(): ClientAreaApi {
   const services = useServices();
-  return useMemo(() => new ClientAreaApi(env().crmHttpUrl, services.tokens), [services.tokens]);
+  return useMemo(
+    () => new ClientAreaApi(env().crmHttpUrl, services.tokens, undefined, requestStepUp),
+    [services.tokens],
+  );
 }
 
 export function useMe() {
@@ -77,6 +85,21 @@ export function useVerification() {
     refetchInterval: (query) =>
       query.state.data?.verification.steps.some((s) => s.status === 'pending') ? 5_000 : false,
   });
+}
+
+export function useSecurity() {
+  const api = useClientAreaApi();
+  return useQuery({ queryKey: paKeys.security, queryFn: ({ signal }) => api.security(signal) });
+}
+
+/** Re-reads everything a security change can affect, the profile included. */
+export function useInvalidateSecurity() {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: paKeys.security }),
+      queryClient.invalidateQueries({ queryKey: paKeys.me }),
+    ]);
 }
 
 /** Invalidates what a wallet movement or account change can affect. */

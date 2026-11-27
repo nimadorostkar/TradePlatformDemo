@@ -1,5 +1,6 @@
 import { TradingError } from '@/domain/common/errors';
 import type { TokenStore } from '@/integrations/gateway/auth/token-store';
+import { parseStepUpChallenge, type StepUpChallenge, type StepUpMethod } from './step-up';
 
 /**
  * The client area's CRM calls (demomarket's /client-api). Every request
@@ -96,7 +97,59 @@ export interface ClientUser {
   addressStatus: StepStatus;
   verificationLevel: number;
   createdAt: string;
+  mfaEnabled?: boolean;
+  /** Set while withdrawals are paused after a security change. */
+  withdrawalsHeldUntil?: string | null;
 }
+
+export interface SecurityOverview {
+  totpEnabled: boolean;
+  recoveryCodesLeft: number;
+  passkeys: number;
+  passkeysAvailable: boolean;
+  stepUpMethods: StepUpMethod[];
+  withdrawalsHeldUntil: string | null;
+  holdHours: number;
+}
+
+export interface SessionInfo {
+  id: string;
+  device: string;
+  ip: string;
+  method: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  current: boolean;
+}
+
+export interface ActivityEvent {
+  id: number;
+  kind: string;
+  ip: string;
+  device: string;
+  detail: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface PasskeyInfo {
+  id: number;
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  synced: boolean;
+}
+
+export interface PasskeyRequest {
+  challengeId: string;
+  publicKey: Record<string, unknown>;
+}
+
+/** Proof for a step-up: a code, the password, or a passkey assertion. */
+export type StepUpProof =
+  | { method: 'totp'; code: string }
+  | { method: 'password'; password: string }
+  | { method: 'passkey'; challengeId: string; credential: Record<string, unknown> };
 
 /** What this deployment offers (GET /client-api/config). */
 export interface PortalConfig {
@@ -119,13 +172,55 @@ export class ClientAreaApi {
     private readonly crmBaseUrl: string,
     private readonly tokens: TokenStore,
     private readonly fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+    /** Asks the person to confirm a sensitive change; null when they cancel. */
+    private readonly confirm?: (challenge: StepUpChallenge) => Promise<string | null>,
   ) {}
 
   private async request<T>(
     path: string,
-    init: { method?: string; body?: unknown; signal?: AbortSignal; auth?: boolean } = {},
+    init: {
+      method?: string;
+      body?: unknown;
+      signal?: AbortSignal;
+      auth?: boolean;
+      stepUp?: string;
+    } = {},
+  ): Promise<T> {
+    try {
+      return await this.send<T>(path, init);
+    } catch (error) {
+      // A sensitive change the CRM wants confirmed: ask once, then repeat
+      // the same request carrying the step-up token.
+      const challenge =
+        error instanceof TradingError && error.code === 'step_up_required' && !init.stepUp
+          ? parseStepUpChallenge(error.payload)
+          : null;
+      if (!challenge || !this.confirm) throw error;
+      const token = await this.confirm(challenge);
+      if (!token) {
+        throw new TradingError({
+          kind: 'canceled',
+          message: 'Not confirmed, so nothing was changed.',
+          code: 'step_up_cancelled',
+          retryable: false,
+        });
+      }
+      return this.send<T>(path, { ...init, stepUp: token });
+    }
+  }
+
+  private async send<T>(
+    path: string,
+    init: {
+      method?: string;
+      body?: unknown;
+      signal?: AbortSignal;
+      auth?: boolean;
+      stepUp?: string;
+    },
   ): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json' };
+    if (init.stepUp) headers['X-Step-Up'] = init.stepUp;
     if (init.body !== undefined) headers['Content-Type'] = 'application/json';
     if (init.auth !== false) {
       const crmToken = this.tokens.get()?.crmToken;
@@ -215,9 +310,113 @@ export class ClientAreaApi {
   }
 
   changePassword(currentPassword: string, newPassword: string) {
-    return this.request<{ changed: boolean }>('/client-api/password', {
+    return this.request<{ changed: boolean; withdrawalsHeldUntil: string | null }>(
+      '/client-api/password',
+      { method: 'POST', body: { currentPassword, newPassword } },
+    );
+  }
+
+  // ── Security ────────────────────────────────────────────────────────────
+
+  security(signal?: AbortSignal) {
+    return this.request<SecurityOverview>('/client-api/security', { signal });
+  }
+
+  sessions(signal?: AbortSignal) {
+    return this.request<SessionInfo[]>('/client-api/security/sessions', { signal });
+  }
+
+  revokeSession(id: string) {
+    return this.request<{ revoked: boolean }>(
+      `/client-api/security/sessions/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+    );
+  }
+
+  revokeOtherSessions() {
+    return this.request<{ revoked: number }>('/client-api/security/sessions/revoke-others', {
       method: 'POST',
-      body: { currentPassword, newPassword },
+      body: {},
+    });
+  }
+
+  activity(signal?: AbortSignal) {
+    return this.request<ActivityEvent[]>('/client-api/security/activity?limit=200', { signal });
+  }
+
+  totpSetup() {
+    return this.request<{ secret: string; uri: string }>('/client-api/security/totp/setup', {
+      method: 'POST',
+      body: {},
+    });
+  }
+
+  totpEnable(code: string) {
+    return this.request<{
+      enabled: boolean;
+      recoveryCodes: string[] | null;
+      withdrawalsHeldUntil: string | null;
+    }>('/client-api/security/totp/enable', { method: 'POST', body: { code } });
+  }
+
+  totpDisable() {
+    return this.request<{ enabled: boolean; withdrawalsHeldUntil: string | null }>(
+      '/client-api/security/totp/disable',
+      { method: 'POST', body: {} },
+    );
+  }
+
+  regenerateRecoveryCodes() {
+    return this.request<{ recoveryCodes: string[] }>('/client-api/security/recovery-codes', {
+      method: 'POST',
+      body: {},
+    });
+  }
+
+  passkeys(signal?: AbortSignal) {
+    return this.request<PasskeyInfo[]>('/client-api/security/passkeys', { signal });
+  }
+
+  passkeyOptions() {
+    return this.request<PasskeyRequest>('/client-api/security/passkeys/options', {
+      method: 'POST',
+      body: {},
+    });
+  }
+
+  addPasskey(input: { challengeId: string; name: string; credential: Record<string, unknown> }) {
+    return this.request<{
+      passkey: PasskeyInfo;
+      recoveryCodes: string[] | null;
+      withdrawalsHeldUntil: string | null;
+    }>('/client-api/security/passkeys', { method: 'POST', body: input });
+  }
+
+  renamePasskey(id: number, name: string) {
+    return this.request<{ id: number; name: string }>(`/client-api/security/passkeys/${id}`, {
+      method: 'PATCH',
+      body: { name },
+    });
+  }
+
+  deletePasskey(id: number) {
+    return this.request<{ deleted: boolean }>(`/client-api/security/passkeys/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  /** Proves it is the person; returns a token for one request of this action. */
+  stepUp(action: string, proof: StepUpProof) {
+    return this.send<{ token: string; expiresAt: string }>('/client-api/step-up', {
+      method: 'POST',
+      body: { action, ...proof },
+    });
+  }
+
+  stepUpPasskeyOptions(action: string) {
+    return this.send<PasskeyRequest>('/client-api/step-up/passkey', {
+      method: 'POST',
+      body: { action },
     });
   }
 

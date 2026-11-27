@@ -78,6 +78,24 @@ services:
       # PostgreSQL alongside the users. The file is only read once, to import a
       # book left by an earlier file-backed release.
       BROKER_STATE_FILE: /data/broker-state.json
+      # Seals MFA secrets and signs step-up tokens. deploy.sh generates it once
+      # on the host; demomarket refuses to start with a database and no key.
+      SECURITY_KEY: ${SECURITY_KEY}
+      # Passkeys are bound to the client area's host (deploy.sh sets these).
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-}
+      WEBAUTHN_ORIGINS: ${WEBAUTHN_ORIGINS:-}
+      PORTAL_URL: ${PORTAL_URL:-}
+      WITHDRAWAL_HOLD_HOURS: ${WITHDRAWAL_HOLD_HOURS:-24}
+      # Security alerts by email: off until SMTP_HOST is set in deploy/.env.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      # Client area: the MT5 tab and the support address.
+      MT5_PLATFORM_AVAILABLE: ${MT5_PLATFORM_AVAILABLE:-false}
+      MT5_SERVER_NAME: ${MT5_SERVER_NAME:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
     volumes:
       - brokerdata:/data
     depends_on:

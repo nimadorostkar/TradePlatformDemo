@@ -192,13 +192,20 @@ export const LESSONS: readonly Lesson[] = [
     title: 'Keeping your account secure',
     level: 'platform',
     minutes: 4,
-    summary: 'A strong password, and what we will never ask you for.',
+    summary: 'A strong password, two-step verification, and what we will never ask you for.',
     sections: [
       {
         heading: 'Protect the sign-in',
         paragraphs: [
           'Use a password you use nowhere else, and keep it out of notes and screenshots. Change it under Security: every other device is signed out at once.',
-          'If anything on your account looks unfamiliar, change your password straight away and contact support.',
+          'Turn on two-step verification under Security. An authenticator app adds a 6-digit code after your password; a passkey lets you sign in with your fingerprint, face or device PIN, and cannot be used on a fake site. Save the recovery codes you are given somewhere private: each lets you in once if you lose your phone.',
+          'Security also lists every device signed in to your account and what happened on it recently. If anything looks unfamiliar, sign out the other devices, change your password straight away and contact support.',
+        ],
+      },
+      {
+        heading: 'Why some changes ask again',
+        paragraphs: [
+          'A withdrawal, new two-step settings, a new phone number or signing out your other devices asks you to confirm it is you, even though you are signed in. After a change to how you sign in or how we contact you, withdrawals pause for a day: if someone else made the change, that gives you time to stop them.',
         ],
       },
       {

@@ -51,7 +51,7 @@ else
 fi
 
 echo "▸ demomarket  :5199"
-( cd "$ROOT/backend" && USERS_DSN="$USERS_DSN" ADMIN_TOKEN=dev-admin-token BROKER_STATE_FILE="$LOGS/broker-state.json" exec ./bin/demomarket -addr 127.0.0.1:5199 ) >"$LOGS/demomarket.log" 2>&1 &
+( cd "$ROOT/backend" && USERS_DSN="$USERS_DSN" ADMIN_TOKEN=dev-admin-token SECURITY_KEY="${SECURITY_KEY:-$(printf "%064d" 0 | tr 0 d)}" WEBAUTHN_RP_ID=localhost WEBAUTHN_ORIGINS=http://localhost:3100 BROKER_STATE_FILE="$LOGS/broker-state.json" exec ./bin/demomarket -addr 127.0.0.1:5199 ) >"$LOGS/demomarket.log" 2>&1 &
 PIDS+=($!)
 # The gateway authenticates its MT5 session at startup and only retries on
 # its 20 s ping loop, so the mock must be listening before the gateway starts.

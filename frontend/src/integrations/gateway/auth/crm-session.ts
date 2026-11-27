@@ -16,13 +16,20 @@ import {
   type SessionTokens,
 } from './auth-session';
 import type { TokenStore } from './token-store';
+import { deviceId } from '../../device-id';
 
 /**
  * CRM-backed session.
  *
  * Verified flow:
- *   POST {gateway}/api/Authentication/crmlogin  { email, password }  → { token }
- *      (the gateway proxies {CRM}/client-api/login and returns the CRM token)
+ *   POST {CRM}/client-api/login  { email, password, rememberMe }
+ *      → { accessToken }                         (no second factor), or
+ *      → { mfaRequired, mfaToken, methods }      then
+ *   POST {CRM}/client-api/login/mfa  { mfaToken, method, code | credential }
+ *      → { accessToken }
+ *      (signing in at the CRM directly, not through the gateway's /crmlogin
+ *       relay, is what lets the second-factor step reach the person; the
+ *       relay fails closed for accounts with one)
  *   POST {gateway}/api/Authentication/login  { Username, CRMToken }  → { token }
  *      (the gateway resolves CRM accounts and mints a JWT with an
  *       `accounts` claim — internal/domain/login.go; it also leaves the
@@ -47,6 +54,33 @@ export interface CrmSessionOptions {
   fetchImpl?: typeof fetch;
 }
 
+/** A second factor the CRM can ask for at sign-in. */
+export type SecondFactor = 'totp' | 'passkey' | 'recovery';
+
+export interface MfaChallenge {
+  mfaToken: string;
+  methods: SecondFactor[];
+}
+
+export type SignInOutcome =
+  | { status: 'signed-in'; tokens: SessionTokens }
+  | { status: 'mfa-required'; challenge: MfaChallenge };
+
+/** A passkey ceremony the CRM opened: its id and the browser's options. */
+export interface PasskeyRequest {
+  challengeId: string;
+  publicKey: Record<string, unknown>;
+}
+
+const crmLoginSchema = z.union([
+  z.object({ accessToken: z.string().min(1) }),
+  z.object({
+    mfaRequired: z.literal(true),
+    mfaToken: z.string().min(1),
+    methods: z.array(z.string()),
+  }),
+]);
+
 export class CrmAuthSession implements AuthSession {
   readonly kind = 'crm-login' as const;
 
@@ -55,6 +89,9 @@ export class CrmAuthSession implements AuthSession {
   private readonly tokenStore: TokenStore;
   private readonly fetchImpl: typeof fetch;
   private accountsCache: { accounts: AccountOption[]; at: number } | null = null;
+  // The email a pending second-factor sign-in started with: the gateway
+  // exchange names the user it mints the JWT for.
+  private pendingUsername = '';
   // The trader's "keep me signed in" choice (MED-02). Every /login exchange —
   // including silent renewals — re-sets the gateway cookies, so the choice
   // must ride along each time or a renewal would silently upgrade a
@@ -72,19 +109,102 @@ export class CrmAuthSession implements AuthSession {
     return this.tokenStore.get();
   }
 
-  /** Full email+password sign-in. */
+  /**
+   * Email and password. Either signs in, or answers with the second factors
+   * the account asks for; `completeMfa` then finishes the sign-in.
+   */
   async signIn(
     email: string,
     password: string,
     options?: { remember?: boolean },
     signal?: AbortSignal,
+  ): Promise<SignInOutcome> {
+    this.persist = options?.remember === true;
+    const answer = crmLoginSchema.safeParse(
+      await this.crmPost(
+        '/client-api/login',
+        { email, password, rememberMe: this.persist },
+        signal,
+        'Incorrect email or password.',
+      ),
+    );
+    if (!answer.success) throw contractError();
+    if ('accessToken' in answer.data) {
+      return {
+        status: 'signed-in',
+        tokens: await this.finish(answer.data.accessToken, email, signal),
+      };
+    }
+    this.pendingUsername = email;
+    return {
+      status: 'mfa-required',
+      challenge: {
+        mfaToken: answer.data.mfaToken,
+        methods: answer.data.methods.filter(isSecondFactor),
+      },
+    };
+  }
+
+  /** Finishes an email+password sign-in with the second factor. */
+  async completeMfa(
+    challenge: MfaChallenge,
+    proof:
+      | { method: 'totp' | 'recovery'; code: string }
+      | { method: 'passkey'; credential: Record<string, unknown> },
+    signal?: AbortSignal,
+  ): Promise<SessionTokens> {
+    const answer = await this.crmPost(
+      '/client-api/login/mfa',
+      { mfaToken: challenge.mfaToken, ...proof },
+      signal,
+      'That code is not right. Check it and try again.',
+    );
+    const token = accessTokenOf(answer);
+    return this.finish(token, this.pendingUsername, signal);
+  }
+
+  /** The browser options for confirming a sign-in with a passkey. */
+  async mfaPasskeyOptions(
+    challenge: MfaChallenge,
+    signal?: AbortSignal,
+  ): Promise<Record<string, unknown>> {
+    const answer = (await this.crmPost(
+      '/client-api/login/mfa/passkey',
+      { mfaToken: challenge.mfaToken },
+      signal,
+      'This sign-in has expired. Enter your email and password again.',
+    )) as { publicKey?: Record<string, unknown> };
+    if (!answer.publicKey) throw contractError();
+    return answer.publicKey;
+  }
+
+  /** Opens a passwordless sign-in: the browser offers the passkeys it holds. */
+  async passkeySignInOptions(signal?: AbortSignal): Promise<PasskeyRequest> {
+    const answer = (await this.crmPost(
+      '/client-api/login/passkey/options',
+      {},
+      signal,
+      'Passkeys are not available right now.',
+    )) as Partial<PasskeyRequest>;
+    if (!answer.challengeId || !answer.publicKey) throw contractError();
+    return { challengeId: answer.challengeId, publicKey: answer.publicKey };
+  }
+
+  /** Signs in with a passkey alone. */
+  async signInWithPasskey(
+    request: PasskeyRequest,
+    credential: Record<string, unknown>,
+    options?: { remember?: boolean },
+    signal?: AbortSignal,
   ): Promise<SessionTokens> {
     this.persist = options?.remember === true;
-    const crmToken = await this.crmLogin(email, password, this.persist, signal);
-    const tokens = await this.exchange(crmToken, email, signal);
-    this.tokenStore.set(tokens);
-    this.accountsCache = null;
-    return tokens;
+    const answer = await this.crmPost(
+      '/client-api/login/passkey',
+      { challengeId: request.challengeId, credential, rememberMe: this.persist },
+      signal,
+      'That passkey could not be verified. Try again, or sign in with your email and password.',
+    );
+    return this.finish(accessTokenOf(answer), '', signal);
   }
 
   remembered(): boolean {
@@ -449,8 +569,18 @@ export class CrmAuthSession implements AuthSession {
   }
 
   signOut(): void {
+    const crmToken = this.tokenStore.get()?.crmToken;
     this.tokenStore.clear();
     this.accountsCache = null;
+    // End the CRM session as well, so it leaves the devices list at once
+    // instead of lingering until it expires. Fire-and-forget, like the rest.
+    if (crmToken) {
+      void this.fetchImpl(`${this.crmBaseUrl}/client-api/logout`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${crmToken}` },
+        credentials: 'omit',
+      }).catch(() => {});
+    }
     // Clear the server-held cookies too, or the next reload on this browser
     // would silently restore the session that was just signed out of.
     // Fire-and-forget: local sign-out must not depend on the network.
@@ -462,23 +592,85 @@ export class CrmAuthSession implements AuthSession {
 
   // ── internals ──────────────────────────────────────────────────────────────
 
-  // The remember choice has to ride on THIS request as well as the /login
-  // exchange below. The CRM token minted here is what every later restore
+  /** CRM token → gateway JWT, kept in the token store. */
+  private async finish(
+    crmToken: string,
+    username: string,
+    signal?: AbortSignal,
+  ): Promise<SessionTokens> {
+    const tokens = await this.exchange(crmToken, username, signal);
+    this.tokenStore.set(tokens);
+    this.accountsCache = null;
+    this.pendingUsername = '';
+    return tokens;
+  }
+
+  // The remember choice rides on the CRM sign-in as well as the /login
+  // exchange below. The CRM token minted there is what every later restore
   // re-presents to re-mint the 30-minute gateway JWT, so a CRM token issued
   // for a short session ends the 30-day cookie early — as a password prompt.
-  private async crmLogin(
-    email: string,
-    password: string,
-    remember: boolean,
-    signal?: AbortSignal,
-  ): Promise<string> {
-    const token = await this.postForToken(
-      `${this.gatewayBaseUrl}/api/Authentication/crmlogin`,
-      { email, password, Remember: remember },
-      signal,
-      'Incorrect email or password.',
-    );
-    return token;
+  private async crmPost(
+    path: string,
+    body: Record<string, unknown>,
+    signal: AbortSignal | undefined,
+    unauthorizedMessage: string,
+  ): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.crmBaseUrl}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Device-Id': deviceId() },
+        body: JSON.stringify(body),
+        signal,
+        credentials: 'omit',
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError')
+        throw TradingError.from(error);
+      throw new TradingError({
+        kind: 'network',
+        message: 'Cannot reach the sign-in service.',
+        code: 'auth.network',
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    }
+    const answer = (await response.json().catch(() => ({}))) as {
+      error?: unknown;
+      code?: unknown;
+    };
+    if (response.ok) return answer;
+    const serverMessage = typeof answer.error === 'string' ? answer.error : null;
+    const code =
+      typeof answer.code === 'string' ? `auth.${answer.code}` : `auth.${response.status}`;
+    if (response.status === 401) {
+      throw new TradingError({
+        kind: 'unauthorized',
+        message: serverMessage ?? unauthorizedMessage,
+        code,
+        retryable: false,
+      });
+    }
+    if (response.status === 429) {
+      throw new TradingError({
+        kind: 'validation',
+        message: serverMessage ?? 'Too many attempts. Wait a little and try again.',
+        code,
+        retryable: false,
+      });
+    }
+    if (response.status === 400 || response.status === 404) {
+      throw new TradingError({
+        kind: 'validation',
+        message: serverMessage ?? 'Sign-in could not continue. Start again.',
+        code,
+        retryable: false,
+      });
+    }
+    throw new TradingError({
+      kind: 'unavailable',
+      message: 'Sign-in is temporarily unavailable.',
+      code,
+    });
   }
 
   private async exchange(
@@ -635,4 +827,22 @@ function parseProfile(raw: unknown): UserProfile {
     });
   }
   return { ...parsed.data, updatedAt: parsed.data.updatedAt ?? null };
+}
+
+function isSecondFactor(method: string): method is SecondFactor {
+  return method === 'totp' || method === 'passkey' || method === 'recovery';
+}
+
+function accessTokenOf(answer: unknown): string {
+  const token = (answer as { accessToken?: unknown } | null)?.accessToken;
+  if (typeof token !== 'string' || token === '') throw contractError();
+  return token;
+}
+
+function contractError(): TradingError {
+  return new TradingError({
+    kind: 'contract',
+    message: 'The sign-in service returned unexpected data.',
+    code: 'contract.crm-login',
+  });
 }

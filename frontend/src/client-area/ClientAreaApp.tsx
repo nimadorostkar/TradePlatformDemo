@@ -26,6 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { Toaster } from '@/components/ui/Toaster';
+import { StepUpHost } from './components/StepUpDialog';
 import { cn } from '@/components/ui/cn';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { LoadingState } from '@/components/ui/primitives';
@@ -219,6 +220,7 @@ export function ClientAreaApp() {
         </main>
       </div>
       <Toaster />
+      <StepUpHost />
     </div>
   );
 }
