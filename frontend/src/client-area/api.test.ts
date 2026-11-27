@@ -104,8 +104,9 @@ describe('ClientAreaApi', () => {
     const tokens = { get: () => ({ crmToken: 'crm-token', gatewayToken: 'jwt' }) };
     const client = new ClientAreaApi('/crm', tokens as never, fetchImpl as unknown as typeof fetch);
     const blob = await client.statementFile('2026-11', 'csv');
-    expect(blob).toBeInstanceOf(Blob);
+    // Node's fetch and jsdom each have their own Blob class: check the shape.
     expect(blob.size).toBe(csv.length);
+    expect(blob.type).toContain('text/csv');
     expect((fetchImpl.mock.calls[0] as unknown as [string])[0]).toBe(
       '/crm/client-api/statements/2026-11?format=csv',
     );
