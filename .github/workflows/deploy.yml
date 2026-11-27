@@ -111,6 +111,8 @@ jobs:
           # Subdomains). Unset: both on PUBLIC_ORIGIN, the client area under /pa.
           TERMINAL_HOST: ${{ vars.TERMINAL_HOST }}
           CLIENT_AREA_HOST: ${{ vars.CLIENT_AREA_HOST }}
+          # false when the front proxy sends TERMINAL_HOST to another application.
+          SMOKE_TERMINAL: ${{ vars.SMOKE_TERMINAL || 'true' }}
           EDGE_PORT: ${{ vars.EDGE_PORT || '8080' }}
         run: |
           : "${PUBLIC_ORIGIN:?set the repository variable PUBLIC_ORIGIN, e.g. http://203.0.113.10:8080}"

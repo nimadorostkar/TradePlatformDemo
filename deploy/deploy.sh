@@ -34,6 +34,10 @@ PUBLIC_ORIGIN="${PUBLIC_ORIGIN:-http://${SSH_HOST#*@}:${EDGE_PORT}}"
 REMOTE_DIR="${REMOTE_DIR:-/opt/tradeplatform}"
 TERMINAL_HOST="${TERMINAL_HOST:-}"
 CLIENT_AREA_HOST="${CLIENT_AREA_HOST:-}"
+# false when TERMINAL_HOST is answered by another application at the front
+# proxy (trade.xfiv.com is X5 Trade's): this stack still serves the name, but
+# probing it through the public address would test the other application.
+SMOKE_TERMINAL="${SMOKE_TERMINAL:-true}"
 
 # The subdomains' origins share PUBLIC_ORIGIN's scheme and port; the session
 # cookie domain is their longest common parent (example.com for
@@ -217,6 +221,9 @@ code=$(ws_probe "$PUBLIC_ORIGIN" "")
 for pair in "terminal|$TERMINAL_HOST|$TERMINAL_ORIGIN" "client area|$CLIENT_AREA_HOST|$CLIENT_AREA_ORIGIN"; do
   IFS='|' read -r label host origin <<<"$pair"
   [ -n "$host" ] || continue
+  if [ "$label" = terminal ] && [ "$SMOKE_TERMINAL" = false ]; then
+    echo "terminal at ${origin} is served by another application — not probed"; continue
+  fi
   port="${origin##*:}"; case "$origin" in *://*:*) ;; https://*) port=443 ;; *) port=80 ;; esac
   code=$(curl -s -o /dev/null -w '%{http_code}' --resolve "${host}:${port}:${HOST_IP}" "$origin/gateway/readyz" || true)
   [ "$code" = 200 ] && echo "${label} OK at ${origin}" || { echo "${label} at ${origin} answered ${code}" >&2; exit 1; }
