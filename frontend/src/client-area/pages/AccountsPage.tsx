@@ -44,7 +44,16 @@ export default function AccountsPage() {
   const accounts = useAccounts();
   const [kind, setKind] = useState<AccountKind>('real');
   const [sort, setSort] = useState<SortKey>('newest');
-  const [opening, setOpening] = useState(false);
+  // ?open=1 (the dashboard's "Open account") starts with the dialog open.
+  const [opening, setOpeningState] = useState(
+    () => new URLSearchParams(window.location.search).get('open') === '1',
+  );
+  const setOpening = (open: boolean) => {
+    setOpeningState(open);
+    if (!open && new URLSearchParams(window.location.search).has('open')) {
+      navigate(window.location.pathname, { replace: true });
+    }
+  };
   const [passwordFor, setPasswordFor] = useState<ClientAccount | null>(null);
 
   const list = useMemo(() => {

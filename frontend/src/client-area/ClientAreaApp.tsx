@@ -1,9 +1,11 @@
-import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
   ArrowDownToLine,
   ArrowUpFromLine,
   BarChart3,
+  BookOpen,
+  CandlestickChart,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -11,17 +13,19 @@ import {
   Clock,
   ExternalLink,
   History,
+  Home,
+  KeyRound,
   LayoutGrid,
   LogOut,
   Menu,
   Moon,
-  Receipt,
-  Settings,
   ShieldCheck,
   Sun,
+  UserRound,
   Wallet,
   X,
 } from 'lucide-react';
+import { Toaster } from '@/components/ui/Toaster';
 import { cn } from '@/components/ui/cn';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { LoadingState } from '@/components/ui/primitives';
@@ -32,13 +36,16 @@ import { applyClientAreaTheme, useClientAreaTheme } from './theme';
 import {
   ROUTES,
   navigate,
+  resolveLocation,
   resolveRoute,
   terminalUrl,
   useLinkClick,
+  useLocationKey,
   usePathname,
   type Route,
   type RouteName,
 } from './router';
+import { StatusBanner } from './components/status';
 import { formatMoney, totalBalance, useAccounts, useMe, useVerification } from './hooks';
 
 /**
@@ -49,77 +56,90 @@ import { formatMoney, totalBalance, useAccounts, useMe, useVerification } from '
  * the terminal itself is one click away and opens on the account chosen.
  */
 
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
 const AccountsPage = lazy(() => import('./pages/AccountsPage'));
-const PerformancePage = lazy(() => import('./pages/PerformancePage'));
-const OrderHistoryPage = lazy(() => import('./pages/OrderHistoryPage'));
+const TradingPage = lazy(() => import('./pages/TradingPage'));
 const DepositPage = lazy(() => import('./pages/DepositPage'));
 const WithdrawalPage = lazy(() => import('./pages/WithdrawalPage'));
 const TransferPage = lazy(() => import('./pages/TransferPage'));
-const TransactionsPage = lazy(() => import('./pages/TransactionsPage'));
+const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const VerificationPage = lazy(() => import('./pages/VerificationPage'));
-const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const SecurityPage = lazy(() => import('./pages/SecurityPage'));
+const EducationPage = lazy(() => import('./pages/EducationPage'));
+
+/** The page each route shows. A route with no page yet falls back to the Dashboard. */
+const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
+  dashboard: () => <DashboardPage />,
+  accounts: () => <AccountsPage />,
+  trading: () => <TradingPage />,
+  deposit: () => <DepositPage />,
+  withdrawal: () => <WithdrawalPage />,
+  transfer: () => <TransferPage />,
+  history: () => <HistoryPage />,
+  verification: () => <VerificationPage />,
+  profile: () => <ProfilePage />,
+  security: () => <SecurityPage />,
+  education: () => <EducationPage />,
+};
 
 function pageFor(route: Route): ReactNode {
-  switch (route) {
-    case ROUTES.performance:
-      return <PerformancePage />;
-    case ROUTES.orders:
-      return <OrderHistoryPage />;
-    case ROUTES.deposit:
-      return <DepositPage />;
-    case ROUTES.withdrawal:
-      return <WithdrawalPage />;
-    case ROUTES.transfer:
-      return <TransferPage />;
-    case ROUTES.transactions:
-      return <TransactionsPage />;
-    case ROUTES.verification:
-      return <VerificationPage />;
-    case ROUTES.settings:
-      return <SettingsPage />;
-    default:
-      return <AccountsPage />;
+  for (const [name, page] of Object.entries(PAGES) as [RouteName, () => ReactNode][]) {
+    if (ROUTES[name] === route) return page();
   }
+  return <DashboardPage />;
 }
 
-const NAV: {
-  title: string;
-  icon: typeof Wallet;
-  items: { label: string; to: RouteName | 'terminal'; icon: typeof Wallet; badge?: string }[];
-}[] = [
+type NavItem = { label: string; to: RouteName | 'terminal'; icon: typeof Wallet; badge?: string };
+
+const NAV: { title: string; icon: typeof Wallet; items: NavItem[] }[] = [
+  {
+    title: 'Overview',
+    icon: Home,
+    items: [{ label: 'Dashboard', to: 'dashboard', icon: Home }],
+  },
   {
     title: 'Trading',
     icon: BarChart3,
     items: [
-      { label: 'Accounts', to: 'accounts', icon: LayoutGrid },
-      { label: 'Performance', to: 'performance', icon: BarChart3 },
-      { label: 'History of orders', to: 'orders', icon: History },
+      { label: 'My accounts', to: 'accounts', icon: LayoutGrid },
+      { label: 'Trading', to: 'trading', icon: CandlestickChart },
       { label: 'Trading terminal', to: 'terminal', icon: ExternalLink },
     ],
   },
   {
-    title: 'Payments & wallet',
+    title: 'Funds',
     icon: Wallet,
     items: [
       { label: 'Deposit', to: 'deposit', icon: ArrowDownToLine },
       { label: 'Withdrawal', to: 'withdrawal', icon: ArrowUpFromLine },
-      { label: 'Transfer', to: 'transfer', icon: ArrowLeftRight, badge: 'New' },
-      { label: 'Transaction history', to: 'transactions', icon: Receipt },
+      { label: 'Transfer', to: 'transfer', icon: ArrowLeftRight },
+      { label: 'History', to: 'history', icon: History },
     ],
   },
   {
-    title: 'Profile',
+    title: 'Account',
     icon: CircleUser,
     items: [
       { label: 'Verification', to: 'verification', icon: ShieldCheck },
-      { label: 'Settings', to: 'settings', icon: Settings },
+      { label: 'Profile', to: 'profile', icon: UserRound },
+      { label: 'Security', to: 'security', icon: KeyRound },
     ],
+  },
+  {
+    title: 'Learn',
+    icon: BookOpen,
+    items: [{ label: 'Education', to: 'education', icon: BookOpen }],
   },
 ];
 
 export function ClientAreaApp() {
   const pathname = usePathname();
-  const route = resolveRoute(pathname);
+  const location = resolveLocation(pathname);
+  const route = location.route;
+  const locationKey = useLocationKey();
+  const mainRef = useRef<HTMLElement>(null);
+  const accounts = useAccounts();
   const [theme] = useClientAreaTheme();
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -135,11 +155,18 @@ export function ClientAreaApp() {
     applyClientAreaTheme(theme);
   }, [theme]);
 
-  // /pa itself is not a page; land on Accounts without leaving a dead entry
-  // in the history.
+  // /pa itself is not a page, and an earlier address is an alias: land on
+  // the page it means without leaving a dead entry in the history.
   useEffect(() => {
-    if (pathname.replace(/\/+$/, '') !== route) navigate(route, { replace: true });
-  }, [pathname, route]);
+    if (pathname.replace(/\/+$/, '') !== route) {
+      navigate(route, { replace: true, search: location.search ?? window.location.search });
+    }
+  }, [pathname, route, location.search]);
+
+  // A new page or tab starts at the top: the page scrolls inside <main>.
+  useEffect(() => {
+    mainRef.current?.scrollTo?.({ top: 0 });
+  }, [locationKey]);
 
   useEffect(() => {
     setDrawerOpen(false);
@@ -183,13 +210,15 @@ export function ClientAreaApp() {
             />
           </div>
         )}
-        <main className="min-w-0 flex-1 overflow-y-auto">
+        <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto">
+          <StatusBanner serviceError={accounts.error} />
           <VerificationBanner />
           <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
             <Suspense fallback={<LoadingState label="Loading…" />}>{pageFor(route)}</Suspense>
           </div>
         </main>
       </div>
+      <Toaster />
     </div>
   );
 }
@@ -223,8 +252,8 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
         <Menu className="h-5 w-5" />
       </button>
       <a
-        href={ROUTES.accounts}
-        onClick={useLinkClick(ROUTES.accounts)}
+        href={ROUTES.dashboard}
+        onClick={useLinkClick(ROUTES.dashboard)}
         className="flex items-center"
       >
         {!logoFailed ? (
@@ -235,8 +264,8 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
       </a>
       <div className="ml-auto flex items-center gap-1 sm:gap-2">
         <a
-          href={ROUTES.accounts}
-          onClick={useLinkClick(ROUTES.accounts)}
+          href={ROUTES.dashboard}
+          onClick={useLinkClick(ROUTES.dashboard)}
           className="hidden items-center gap-2 rounded px-2 py-1 text-sm hover:bg-[var(--surface-raised)] sm:flex"
           title="Total balance across real accounts"
         >
@@ -280,8 +309,11 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
                 <div className="truncate text-2xs text-text-muted">{me.data?.email ?? ''}</div>
               </div>
               <div className="my-1 border-t border-[var(--border-default)]" />
-              <MenuLink to={ROUTES.settings} icon={Settings} onPick={() => setMenuOpen(false)}>
-                Settings
+              <MenuLink to={ROUTES.profile} icon={UserRound} onPick={() => setMenuOpen(false)}>
+                Profile
+              </MenuLink>
+              <MenuLink to={ROUTES.security} icon={KeyRound} onPick={() => setMenuOpen(false)}>
+                Security
               </MenuLink>
               <MenuLink
                 to={ROUTES.verification}
@@ -318,7 +350,7 @@ function MenuLink({
   children,
 }: {
   to: Route;
-  icon: typeof Settings;
+  icon: typeof UserRound;
   onPick: () => void;
   children: ReactNode;
 }) {

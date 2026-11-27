@@ -18,6 +18,7 @@ export const paKeys = {
   catalogue: ['pa', 'catalogue'] as const,
   transactions: ['pa', 'transactions'] as const,
   verification: ['pa', 'verification'] as const,
+  config: ['pa', 'config'] as const,
 };
 
 export function useClientAreaApi(): ClientAreaApi {
@@ -45,6 +46,15 @@ export function useCatalogue() {
   return useQuery({
     queryKey: paKeys.catalogue,
     queryFn: ({ signal }) => api.catalogue(signal),
+    staleTime: Infinity,
+  });
+}
+
+export function usePortalConfig() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.config,
+    queryFn: ({ signal }) => api.config(signal),
     staleTime: Infinity,
   });
 }

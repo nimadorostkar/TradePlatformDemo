@@ -98,6 +98,13 @@ export interface ClientUser {
   createdAt: string;
 }
 
+/** What this deployment offers (GET /client-api/config). */
+export interface PortalConfig {
+  mt5Available: boolean;
+  mt5Server: string;
+  supportEmail: string;
+}
+
 export interface ProfileInput {
   name: string;
   phone: string;
@@ -189,6 +196,10 @@ export class ClientAreaApi {
       requestId,
       payload: body,
     });
+  }
+
+  config(signal?: AbortSignal) {
+    return this.request<PortalConfig>('/client-api/config', { signal, auth: false });
   }
 
   catalogue(signal?: AbortSignal) {

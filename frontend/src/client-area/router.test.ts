@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { __setEnvForTests } from '@/app/config/env';
 import { TEST_ENV } from '@/test/setup';
-import { ROUTES, isClientAreaPath, resolveRoute, terminalUrl } from './router';
+import { ROUTES, isClientAreaPath, resolveLocation, resolveRoute, terminalUrl } from './router';
 
 afterEach(() => __setEnvForTests(TEST_ENV));
 
@@ -14,11 +14,29 @@ describe('client-area routing', () => {
     expect(isClientAreaPath('/party')).toBe(false);
   });
 
-  it('resolves known routes exactly and lands unknown ones on Accounts', () => {
+  it('resolves known routes exactly and lands unknown ones on the Dashboard', () => {
     expect(resolveRoute('/pa/payments/deposit')).toBe(ROUTES.deposit);
     expect(resolveRoute('/pa/payments/deposit/')).toBe(ROUTES.deposit);
-    expect(resolveRoute('/pa')).toBe(ROUTES.accounts);
-    expect(resolveRoute('/pa/nowhere')).toBe(ROUTES.accounts);
+    expect(resolveRoute('/pa/security')).toBe(ROUTES.security);
+    expect(resolveRoute('/pa')).toBe(ROUTES.dashboard);
+    expect(resolveRoute('/pa/nowhere')).toBe(ROUTES.dashboard);
+  });
+
+  it('keeps earlier addresses working, on the tab they meant', () => {
+    expect(resolveLocation('/pa/trading/accounts')).toEqual({ route: ROUTES.accounts });
+    expect(resolveLocation('/pa/settings')).toEqual({ route: ROUTES.profile });
+    expect(resolveLocation('/pa/payments/history')).toEqual({
+      route: ROUTES.history,
+      search: '?tab=financial',
+    });
+    expect(resolveLocation('/pa/trading/history')).toEqual({
+      route: ROUTES.history,
+      search: '?tab=orders',
+    });
+    expect(resolveLocation('/pa/trading/performance')).toEqual({
+      route: ROUTES.history,
+      search: '?tab=trading',
+    });
   });
 
   it('opens the terminal on a chosen account', () => {
@@ -32,6 +50,8 @@ describe('on its own subdomain', () => {
     __setEnvForTests({ ...TEST_ENV, surface: 'client-area' });
     expect(ROUTES.deposit).toBe('/payments/deposit');
     expect(resolveRoute('/payments/deposit')).toBe('/payments/deposit');
-    expect(resolveRoute('/')).toBe('/trading/accounts');
+    expect(resolveRoute('/')).toBe('/dashboard');
+    // The terminal's "create account" link still lands on My accounts.
+    expect(resolveLocation('/trading/accounts')).toEqual({ route: '/accounts' });
   });
 });

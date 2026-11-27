@@ -5,6 +5,8 @@ import { COUNTRIES } from '@/features/auth/countries';
 import type { ClientUser } from '../api';
 import { formatDateTime, paKeys, useClientAreaApi, useMe } from '../hooks';
 import { Card, ErrorNotice, Notice, PageHeader, SectionTitle, Select } from '../components/ui';
+import { Masked } from '../components/status';
+import { ROUTES, useLinkClick } from '../router';
 import { errorMessage, errorReference } from '../components/format';
 
 const LANGUAGES = [
@@ -20,8 +22,10 @@ const LANGUAGES = [
   ['ja', '日本語'],
 ] as const;
 
-export default function SettingsPage() {
+export default function ProfilePage() {
   const me = useMe();
+  const toVerification = useLinkClick(ROUTES.verification);
+  const toSecurity = useLinkClick(ROUTES.security);
   if (me.isPending) return <LoadingState label="Loading your profile…" />;
   if (me.isError || !me.data) {
     return (
@@ -35,11 +39,13 @@ export default function SettingsPage() {
   }
   return (
     <>
-      <PageHeader title="Settings" />
+      <PageHeader
+        title="Profile"
+        description="Your personal and contact details, language and time zone."
+      />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
           <ProfileForm user={me.data} />
-          <PasswordForm />
         </div>
         <Card className="h-fit p-5">
           <SectionTitle>Account</SectionTitle>
@@ -56,7 +62,34 @@ export default function SettingsPage() {
               <dt className="text-xs text-text-secondary">Verification level</dt>
               <dd className="font-medium">{me.data.verificationLevel} of 3</dd>
             </div>
+            <div>
+              <dt className="text-xs text-text-secondary">Residential address</dt>
+              <dd className="font-medium">
+                {me.data.address ? (
+                  <Masked value={me.data.address} visibleTail={6} label="address" />
+                ) : (
+                  <a
+                    href={ROUTES.verification}
+                    onClick={toVerification}
+                    className="text-[var(--brand-primary)] hover:underline"
+                  >
+                    Add it in Verification
+                  </a>
+                )}
+              </dd>
+            </div>
           </dl>
+          <p className="mt-4 text-xs text-text-muted">
+            Your password is under{' '}
+            <a
+              href={ROUTES.security}
+              onClick={toSecurity}
+              className="text-[var(--brand-primary)] hover:underline"
+            >
+              Security
+            </a>
+            .
+          </p>
         </Card>
       </div>
     </>
@@ -207,86 +240,4 @@ function timeZones(current: string): string[] {
     ];
   if (current && !zones.includes(current)) zones = [current, ...zones];
   return zones;
-}
-
-function PasswordForm() {
-  const api = useClientAreaApi();
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [done, setDone] = useState(false);
-  const change = useMutation({
-    mutationFn: () => api.changePassword(current, next),
-    onSuccess: () => {
-      setDone(true);
-      setCurrent('');
-      setNext('');
-      setConfirm('');
-    },
-  });
-  const mismatch = confirm !== '' && confirm !== next;
-  return (
-    <Card
-      as="form"
-      className="p-5"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setDone(false);
-        if (!mismatch) change.mutate();
-      }}
-    >
-      <SectionTitle>Change password</SectionTitle>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Current password" htmlFor="pw-current">
-          <Input
-            id="pw-current"
-            type="password"
-            autoComplete="current-password"
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-            className="h-9 text-sm"
-            required
-          />
-        </Field>
-        <Field label="New password" htmlFor="pw-new" hint="At least 8 characters.">
-          <Input
-            id="pw-new"
-            type="password"
-            autoComplete="new-password"
-            value={next}
-            onChange={(e) => setNext(e.target.value)}
-            className="h-9 text-sm"
-            required
-            minLength={8}
-          />
-        </Field>
-        <Field
-          label="Repeat new password"
-          htmlFor="pw-confirm"
-          error={mismatch ? 'The passwords do not match.' : null}
-        >
-          <Input
-            id="pw-confirm"
-            type="password"
-            autoComplete="new-password"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-            className="h-9 text-sm"
-            required
-          />
-        </Field>
-      </div>
-      {change.isError && <ErrorNotice error={change.error} className="mt-4" />}
-      {done && (
-        <Notice tone="success" className="mt-4">
-          Password changed. Other sessions have been signed out.
-        </Notice>
-      )}
-      <div className="mt-5">
-        <Button type="submit" variant="primary" size="md" loading={change.isPending}>
-          Change password
-        </Button>
-      </div>
-    </Card>
-  );
 }

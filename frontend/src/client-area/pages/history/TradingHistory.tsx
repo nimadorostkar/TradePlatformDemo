@@ -4,17 +4,18 @@ import { useServices } from '@/app/providers/services';
 import { ErrorState, LoadingState } from '@/components/ui/primitives';
 import { cn } from '@/components/ui/cn';
 import type { Deal } from '@/domain/common/models';
-import { formatDateTime, formatMoney, formatSignedMoney } from '../hooks';
-import { AccountPeriodBar } from '../components/AccountPeriodBar';
-import { rangeFor, useAccountPeriod } from '../components/use-account-period';
-import { Card, PageHeader, SectionTitle, Stat } from '../components/ui';
-import { errorMessage, errorReference } from '../components/format';
+import { formatDateTime, formatMoney, formatSignedMoney } from '../../hooks';
+import { AccountPeriodBar } from '../../components/AccountPeriodBar';
+import { rangeFor, useAccountPeriod } from '../../components/use-account-period';
+import { Card, SectionTitle, Stat } from '../../components/ui';
+import { errorMessage, errorReference } from '../../components/format';
+import { DataTable, type Column } from '../../components/DataTable';
 
 /**
  * Trading performance from the broker's own deals: closed-trade P/L, win
  * rate, profit factor and the equity path, for one account over a period.
  */
-export default function PerformancePage() {
+export function TradingHistory() {
   const services = useServices();
   const { accounts, list, login, setLogin, period, setPeriod, account, suffix } =
     useAccountPeriod();
@@ -29,10 +30,6 @@ export default function PerformancePage() {
 
   return (
     <>
-      <PageHeader
-        title="Performance"
-        description="Closed-trade results from the trading server's deal history."
-      />
       <AccountPeriodBar
         list={list}
         login={login}
@@ -112,63 +109,97 @@ export default function PerformancePage() {
             </Card>
           </div>
 
-          <SectionTitle>
-            <span className="mt-6 block">Closed trades</span>
-          </SectionTitle>
-          {stats.closed.length === 0 ? (
-            <Card className="p-8 text-center text-sm text-text-secondary">
-              No closed trades in this period.
-            </Card>
-          ) : (
-            <Card className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-text-secondary">
-                  <tr className="border-b border-[var(--border-default)]">
-                    <th className="px-4 py-3 font-medium">Closed</th>
-                    <th className="px-4 py-3 font-medium">Symbol</th>
-                    <th className="px-4 py-3 font-medium">Side</th>
-                    <th className="px-4 py-3 text-right font-medium">Volume</th>
-                    <th className="px-4 py-3 text-right font-medium">Price</th>
-                    <th className="px-4 py-3 text-right font-medium">Profit</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stats.closed.slice(0, 100).map((d) => {
-                    const p = Number(d.profit ?? 0);
-                    return (
-                      <tr
-                        key={String(d.id)}
-                        className="border-b border-[var(--border-default)] last:border-0"
-                      >
-                        <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-text-secondary">
-                          {formatDateTime(d.time)}
-                        </td>
-                        <td className="px-4 py-2.5 font-medium">
-                          {d.displaySymbol ?? d.symbol ?? '—'}
-                        </td>
-                        <td className="px-4 py-2.5 capitalize">{d.side ?? '—'}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{d.volume ?? '—'}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{d.price ?? '—'}</td>
-                        <td
-                          className={cn(
-                            'px-4 py-2.5 text-right font-medium tabular-nums',
-                            p > 0 && 'text-[var(--positive)]',
-                            p < 0 && 'text-[var(--negative)]',
-                          )}
-                        >
-                          {formatSignedMoney(p, currency)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </Card>
-          )}
+          <div className="mt-6">
+            <SectionTitle>Closed trades</SectionTitle>
+            <DataTable
+              rows={stats.closed}
+              columns={closedColumns(currency)}
+              rowKey={(d) => String(d.id)}
+              searchText={(d) => `${d.id} ${d.displaySymbol ?? d.symbol ?? ''} ${d.side ?? ''}`}
+              emptyText="No closed trades in this period."
+              exportName={`trades-${login}`}
+              caption="Closed trades"
+            />
+          </div>
         </>
       )}
     </>
   );
+}
+
+function closedColumns(currency: string): Column<Deal>[] {
+  const profit = (d: Deal) => {
+    const p = Number(d.profit ?? 0);
+    return Number.isFinite(p) ? p : 0;
+  };
+  return [
+    {
+      key: 'closed',
+      header: 'Closed',
+      cell: (d) => (
+        <span className="whitespace-nowrap text-text-secondary">{formatDateTime(d.time)}</span>
+      ),
+      sortValue: (d) => d.time ?? 0,
+      csv: (d) => (d.time ? new Date(d.time).toISOString() : ''),
+    },
+    {
+      key: 'deal',
+      header: 'Deal',
+      cell: (d) => String(d.id),
+      csv: (d) => String(d.id),
+      hidden: true,
+    },
+    {
+      key: 'symbol',
+      header: 'Symbol',
+      cell: (d) => <span className="font-medium">{d.displaySymbol ?? d.symbol ?? '—'}</span>,
+      sortValue: (d) => d.displaySymbol ?? d.symbol ?? '',
+      csv: (d) => d.displaySymbol ?? d.symbol ?? '',
+    },
+    {
+      key: 'side',
+      header: 'Side',
+      cell: (d) => <span className="capitalize">{d.side ?? '—'}</span>,
+      sortValue: (d) => d.side ?? '',
+      csv: (d) => d.side ?? '',
+    },
+    {
+      key: 'volume',
+      header: 'Volume',
+      align: 'end',
+      cell: (d) => d.volume ?? '—',
+      sortValue: (d) => Number(d.volume ?? 0),
+      csv: (d) => d.volume ?? '',
+    },
+    {
+      key: 'price',
+      header: 'Price',
+      align: 'end',
+      cell: (d) => d.price ?? '—',
+      csv: (d) => d.price ?? '',
+    },
+    {
+      key: 'profit',
+      header: 'Profit',
+      align: 'end',
+      cell: (d) => {
+        const p = profit(d);
+        return (
+          <span
+            className={cn(
+              'font-medium',
+              p > 0 && 'text-[var(--positive)]',
+              p < 0 && 'text-[var(--negative)]',
+            )}
+          >
+            {formatSignedMoney(p, currency)}
+          </span>
+        );
+      },
+      sortValue: profit,
+      csv: (d) => profit(d).toFixed(2),
+    },
+  ];
 }
 
 function Line({ label, value }: { label: string; value: string }) {

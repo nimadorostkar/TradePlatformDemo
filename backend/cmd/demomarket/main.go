@@ -139,7 +139,7 @@ func accountDTO(a Account, broker *demoBroker) map[string]any {
 		"balance": a.Balance, "equity": s.Equity, "margin": s.Margin, "marginFree": s.MarginFree,
 		"leverage": s.Leverage, "openPositions": s.Positions, "pendingOrders": s.Orders,
 		"createdAt": a.CreatedAt, "kind": kind, "hasTradingPassword": a.HasTradingPassword,
-		"type": map[string]any{"id": a.TypeID, "title": typ.Title, "platform": typ.Platform, "server": "Demo-MT5"},
+		"type": map[string]any{"id": a.TypeID, "title": typ.Title, "platform": typ.Platform, "server": portal.MT5Server},
 	}
 }
 
@@ -534,6 +534,7 @@ func main() {
 
 	// ── Client area: accounts, wallet, verification ──────────────────────────
 	(&clientArea{users: users, broker: broker, write: writeJSON, bearer: bearer}).mount(mux)
+	mountPortalConfig(mux, writeJSON)
 
 	// ── Admin (ADMIN_TOKEN): list users, enable/disable ──────────────────────
 	adminOnly := func(next http.HandlerFunc) http.HandlerFunc {

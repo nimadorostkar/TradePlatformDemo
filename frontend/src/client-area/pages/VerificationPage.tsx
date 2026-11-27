@@ -185,7 +185,7 @@ function ProfileStep({
   email: string;
   phone: string;
 }) {
-  const goSettings = useLinkClick(ROUTES.settings);
+  const goProfile = useLinkClick(ROUTES.profile);
   const missing = step.missing ?? [];
   const items = [
     { label: maskEmail(email), done: true },
@@ -214,8 +214,8 @@ function ProfileStep({
       <Unlocks items={step.unlocks} />
       {step.status !== 'verified' && (
         <a
-          href={ROUTES.settings}
-          onClick={goSettings}
+          href={ROUTES.profile}
+          onClick={goProfile}
           className="mt-5 inline-flex h-11 items-center rounded bg-[var(--brand-primary)] px-5 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
         >
           Complete now
