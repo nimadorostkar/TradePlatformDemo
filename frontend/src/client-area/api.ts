@@ -511,6 +511,101 @@ export type RewardsView =
       terms: { id: string; title: string; version: string; accepted: string };
     };
 
+// ── Copy trading ────────────────────────────────────────────────────────────
+
+/** A strategy as anyone signed in sees it: results, never who or which account. */
+export interface CopyStrategy {
+  id: number;
+  name: string;
+  description: string;
+  kind: 'real' | 'demo';
+  kindLabel: string;
+  minFollow: number;
+  currency: string;
+  since: string;
+  status: 'active' | 'closed';
+  followers: number;
+  /** Percent, from closed trades since the strategy started. */
+  return: number;
+  maxDrawdown: number;
+  trades: number;
+  winRate: number;
+  /** The return after each closed trade, the last 60. */
+  growth: number[];
+  mine: boolean;
+  /** The client's own strategies only. */
+  login?: string;
+  closedAt?: string | null;
+}
+
+export interface CopyLink {
+  id: number;
+  strategyId: number;
+  strategyName: string;
+  kind: 'real' | 'demo';
+  login: string;
+  mode: 'proportional' | 'fixed';
+  multiplier: number;
+  lots: number;
+  /** Percent of startEquity; 0 for no limit. */
+  maxDrawdown: number;
+  startEquity: number;
+  status: 'active' | 'paused' | 'stopped';
+  /** Why it stopped: client, max_loss or strategy_closed. */
+  reason: string;
+  since: string;
+  updatedAt: string;
+  /** Closed and open copies together; null once stopped. */
+  profit: number | null;
+  openCopies: number;
+  /** After a stop: copies closed, and copies left open because their market is closed. */
+  closed?: number;
+  left?: number;
+}
+
+export interface CopyAccount {
+  login: string;
+  kind: 'real' | 'demo';
+  kindLabel: string;
+  equity: number;
+  currency: string;
+  role: '' | 'provider' | 'following';
+}
+
+export interface CopyTradingView {
+  strategies: CopyStrategy[];
+  mine: CopyStrategy[];
+  links: CopyLink[];
+  accounts: CopyAccount[];
+  limits: {
+    multiplierMin: number;
+    multiplierMax: number;
+    lotsMin: number;
+    lotsMax: number;
+    drawdownMin: number;
+    drawdownMax: number;
+    minFollowMax: number;
+  };
+}
+
+export interface NewStrategy {
+  login: string;
+  name: string;
+  description: string;
+  minFollow: number;
+}
+
+export interface FollowRequest {
+  strategyId: number;
+  login: string;
+  mode: 'proportional' | 'fixed';
+  multiplier?: number;
+  lots?: number;
+  /** Percent; 0 for no limit. */
+  maxDrawdown: number;
+  acceptRisk: boolean;
+}
+
 export interface Redemption {
   code: string;
   bonus: number;
@@ -1230,6 +1325,46 @@ export class ClientAreaApi {
     return this.request<Redemption>('/client-api/rewards/promotions', {
       method: 'POST',
       body: { code, termsVersion },
+    });
+  }
+
+  // ── Copy trading ────────────────────────────────────────────────────────
+
+  copyTrading(signal?: AbortSignal) {
+    return this.request<CopyTradingView>('/client-api/copy-trading', { signal });
+  }
+
+  createStrategy(input: NewStrategy) {
+    return this.request<CopyStrategy>('/client-api/copy-trading/strategies', {
+      method: 'POST',
+      body: input,
+    });
+  }
+
+  closeStrategy(id: number) {
+    return this.request<CopyStrategy>(`/client-api/copy-trading/strategies/${id}/close`, {
+      method: 'POST',
+    });
+  }
+
+  followStrategy(input: FollowRequest) {
+    return this.request<CopyLink>('/client-api/copy-trading/follow', {
+      method: 'POST',
+      body: input,
+    });
+  }
+
+  setCopyPaused(id: number, paused: boolean) {
+    return this.request<CopyLink>(
+      `/client-api/copy-trading/links/${id}/${paused ? 'pause' : 'resume'}`,
+      { method: 'POST' },
+    );
+  }
+
+  stopCopying(id: number, closePositions: boolean) {
+    return this.request<CopyLink>(`/client-api/copy-trading/links/${id}/stop`, {
+      method: 'POST',
+      body: { closePositions },
     });
   }
 

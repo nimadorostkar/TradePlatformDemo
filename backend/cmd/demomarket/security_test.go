@@ -27,7 +27,9 @@ type secEnv struct {
 	support  *supportService
 	partners *partnerService
 	rewards  *rewardsService
+	copy     *copyService
 	broker   *demoBroker
+	ticks    *fixedProvider
 }
 
 var t0 = context.Background()
@@ -88,8 +90,10 @@ func newSecEnvOn(t *testing.T, pg *pgStore) *secEnv {
 		t.Fatal(err)
 	}
 	area.rewards = rewards
+	copying := newCopyTrading(area)
+	area.copy = copying
 	area.mount(mux)
-	return &secEnv{t: t, mux: mux, users: users, sec: sec, pay: pay, kyc: kyc, support: support, partners: partners, rewards: rewards, broker: broker}
+	return &secEnv{t: t, mux: mux, users: users, sec: sec, pay: pay, kyc: kyc, support: support, partners: partners, rewards: rewards, copy: copying, broker: broker, ticks: p}
 }
 
 // eachStore runs a test on the in-memory store and, when

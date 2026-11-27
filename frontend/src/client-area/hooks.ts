@@ -38,6 +38,7 @@ export const paKeys = {
   assistant: ['pa', 'support', 'assistant'] as const,
   partners: ['pa', 'partners'] as const,
   rewards: ['pa', 'rewards'] as const,
+  copyTrading: ['pa', 'copy-trading'] as const,
 };
 
 export function useClientAreaApi(): ClientAreaApi {
@@ -243,6 +244,16 @@ export function useRewards() {
   return useQuery({
     queryKey: paKeys.rewards,
     queryFn: ({ signal }) => api.rewards(signal),
+  });
+}
+
+/** Strategies on offer, the client's own, and what they copy. Results move with the market. */
+export function useCopyTrading() {
+  const api = useClientAreaApi();
+  return useQuery({
+    queryKey: paKeys.copyTrading,
+    queryFn: ({ signal }) => api.copyTrading(signal),
+    refetchInterval: 15_000,
   });
 }
 

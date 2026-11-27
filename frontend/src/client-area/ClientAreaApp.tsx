@@ -12,6 +12,7 @@ import {
   ChevronRight,
   CircleUser,
   Clock,
+  Copy,
   ExternalLink,
   FileText,
   Gift,
@@ -80,6 +81,7 @@ const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 const SupportPage = lazy(() => import('./pages/SupportPage'));
 const PartnershipPage = lazy(() => import('./pages/PartnershipPage'));
 const RewardsPage = lazy(() => import('./pages/RewardsPage'));
+const CopyTradingPage = lazy(() => import('./pages/CopyTradingPage'));
 
 /** The page each route shows. A route with no page yet falls back to the Dashboard. */
 const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
@@ -100,6 +102,7 @@ const PAGES: Partial<Record<RouteName, () => ReactNode>> = {
   support: () => <SupportPage />,
   partnership: () => <PartnershipPage />,
   rewards: () => <RewardsPage />,
+  copyTrading: () => <CopyTradingPage />,
 };
 
 function pageFor(route: Route): ReactNode {
@@ -123,6 +126,7 @@ const NAV: { title: string; icon: typeof Wallet; items: NavItem[] }[] = [
     items: [
       { label: 'My accounts', to: 'accounts', icon: LayoutGrid },
       { label: 'Trading', to: 'trading', icon: CandlestickChart },
+      { label: 'Copy trading', to: 'copyTrading', icon: Copy },
       { label: 'Trading terminal', to: 'terminal', icon: ExternalLink },
     ],
   },

@@ -243,8 +243,10 @@ type clientArea struct {
 	// loyalty programme (rewards.go); nil only in tests.
 	partners *partnerService
 	rewards  *rewardsService
-	write    func(w http.ResponseWriter, status int, v any)
-	bearer   func(r *http.Request) string
+	// copy runs copy trading (copytrading.go); nil only in tests.
+	copy   *copyService
+	write  func(w http.ResponseWriter, status int, v any)
+	bearer func(r *http.Request) string
 }
 
 func (c *clientArea) audit(r *http.Request, userID int64, kind string, detail map[string]any) {
@@ -428,6 +430,9 @@ func (c *clientArea) mount(mux *http.ServeMux) {
 	}
 	if c.rewards != nil {
 		c.rewards.mount(mux)
+	}
+	if c.copy != nil {
+		c.copy.mount(mux)
 	}
 
 	mux.HandleFunc("/client-api/transactions", func(w http.ResponseWriter, r *http.Request) {

@@ -184,13 +184,20 @@ type demoBroker struct {
 	nextRequest int64
 	results     map[int64]string // dealer request id → PlaceOrderAnswer JSON
 	dirty       bool
+
+	// Copy trading (copyengine.go): the rules by follower login, what the
+	// engine reported since the service last read it, and a guard so a
+	// copy is never copied again.
+	copyRules  map[int64]*copyRule
+	copyEvents []copyEvent
+	copying    bool
 }
 
 func newDemoBroker(provider Provider, users UserStore, store BrokerStore) *demoBroker {
 	b := &demoBroker{
 		provider: provider, users: users, store: store,
 		accounts: map[int64]*account{}, nextTicket: 600001, nextRequest: 1,
-		results: map[int64]string{},
+		results: map[int64]string{}, copyRules: map[int64]*copyRule{},
 	}
 	b.load()
 	return b
@@ -598,17 +605,9 @@ func (b *demoBroker) openPosition(a *account, req tradeRequest, an answer) answe
 		an.Retcode = rcNoMoney
 		return an
 	}
-	ticket := b.ticket()
-	now := time.Now()
-	p := &position{Ticket: ticket, Login: a.Login, Symbol: ins.Symbol, Action: req.Type, TimeCreate: now.Unix(),
-		PriceOpen: price, PriceSL: req.PriceSL, PriceTP: req.PriceTP, Volume: req.Volume, Comment: req.Comment}
-	a.Positions[ticket] = p
-	b.record(a, &order{Ticket: ticket, Login: a.Login, Symbol: ins.Symbol, Type: req.Type, State: stateFilled,
-		TimeSetup: now.Unix(), TimeDone: now.Unix(), PriceOrder: price, PriceSL: req.PriceSL, PriceTP: req.PriceTP,
-		VolumeInitial: req.Volume, PositionID: ticket, Comment: req.Comment})
-	b.deal(a, &deal{Order: ticket, Symbol: ins.Symbol, Action: req.Type, Entry: 0, Price: price, Volume: req.Volume,
-		TimeMsc: now.UnixMilli(), PositionID: ticket, Comment: req.Comment})
-	an.Order, an.Retcode, an.ResultPrice, an.ResultVolume, an.PriceOrder = ticket, rcDone, price, req.Volume, price
+	p := b.book(a, ins, req.Type, req.Volume, price, req.PriceSL, req.PriceTP, req.Comment, time.Now())
+	b.mirrorOpen(a, p, ins, t)
+	an.Order, an.Retcode, an.ResultPrice, an.ResultVolume, an.PriceOrder = p.Ticket, rcDone, price, req.Volume, price
 	return an
 }
 
@@ -649,6 +648,7 @@ func (b *demoBroker) closePosition(a *account, req tradeRequest, an answer) answ
 // position. Returns the fill price and the closing order's ticket.
 // Caller holds b.mu.
 func (b *demoBroker) settle(a *account, p *position, vol int64, t Tick, comment string) (float64, int64) {
+	b.mirrorClose(a, p, vol, t)
 	price := t.Bid
 	closeType := typeSell
 	if p.Action == typeSell {
@@ -665,6 +665,9 @@ func (b *demoBroker) settle(a *account, p *position, vol int64, t Tick, comment 
 	b.deal(a, &deal{Order: ticket, Symbol: p.Symbol, Action: closeType, Entry: 1, Price: price, Volume: vol,
 		TimeMsc: now.UnixMilli(), Profit: profit, Storage: storage, Commission: commission, PositionID: p.Ticket, Comment: comment})
 	b.credit(a, profit+storage+commission)
+	if strings.HasPrefix(p.Comment, "copy:") {
+		b.trackCopied(a, p, profit+storage+commission)
+	}
 	if vol >= p.Volume {
 		delete(a.Positions, p.Ticket)
 	} else {
@@ -774,6 +777,7 @@ func (b *demoBroker) modifyPosition(a *account, req tradeRequest, an answer) ans
 	}
 	p.PriceSL, p.PriceTP = ins.round(req.PriceSL), ins.round(req.PriceTP)
 	b.dirty = true
+	b.mirrorModify(a, p)
 	an.Symbol, an.Order, an.Retcode, an.Volume, an.PriceOrder = p.Symbol, p.Ticket, rcDone, p.Volume, p.PriceOpen
 	return an
 }
@@ -895,6 +899,7 @@ func (b *demoBroker) evaluate() {
 		b.checkPending(a, now)
 		b.checkStopOut(a)
 	}
+	b.checkCopyLoss()
 }
 
 // checkStops closes positions whose stop loss or take profit the market has
@@ -1002,6 +1007,7 @@ func (b *demoBroker) checkPending(a *account, now time.Time) {
 		b.finishOrder(a, o, stateFilled)
 		b.deal(a, &deal{Order: o.Ticket, Symbol: o.Symbol, Action: side, Entry: 0, Price: fill, Volume: p.Volume,
 			TimeMsc: now.UnixMilli(), PositionID: p.Ticket, Comment: o.Comment})
+		b.mirrorOpen(a, p, ins, t)
 		log.Printf("broker: login %d order %d filled: %s %s %.2f lots at %s", a.Login, o.Ticket, sideName(side), o.Symbol, lots(p.Volume), ftoa(fill, ins.Digits))
 	}
 }

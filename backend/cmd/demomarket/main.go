@@ -525,11 +525,17 @@ func main() {
 		log.Fatalf("rewards: %v", err)
 	}
 	area.rewards = rewards
+	copying := newCopyTrading(area)
+	if err := copying.restore(context.Background()); err != nil {
+		log.Fatalf("copy trading: restore links: %v", err)
+	}
+	area.copy = copying
 	log.Printf("partners: %s USD rebate per lot; rewards: %v", money(partners.rebatePerLot), map[bool]string{true: "on", false: "off"}[rewards.enabled])
 	area.mount(mux)
 	go pay.run(context.Background())
 	go kyc.run(context.Background())
 	go rewards.run(context.Background())
+	go copying.run(context.Background())
 	mountPortalConfig(mux, writeJSON)
 
 	// ── Admin (ADMIN_TOKEN): list users, enable/disable ──────────────────────

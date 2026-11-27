@@ -22,6 +22,9 @@ export const STATUS: Record<string, { tone: Tone; label: string }> = {
   canceled: { tone: 'neutral', label: 'Canceled' },
   cancelled: { tone: 'neutral', label: 'Cancelled' },
   expired: { tone: 'neutral', label: 'Expired' },
+  paused: { tone: 'neutral', label: 'Paused' },
+  stopped: { tone: 'neutral', label: 'Stopped' },
+  closed: { tone: 'neutral', label: 'Closed' },
 };
 
 export function statusTone(status: string): Tone {
