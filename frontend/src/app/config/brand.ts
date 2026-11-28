@@ -83,11 +83,11 @@ export const DEFAULT_BRAND: BrandConfig = {
   markUrl: '/brand/xfiv-mark-on-dark.svg',
   markUrlOnLight: '/brand/xfiv-mark.svg',
   faviconUrl: '/brand/xfiv-icon.svg',
-  // XFIV's pink, deepened from xfiv.com's #ff216f (3.68:1 under white text)
-  // to #db145c, where white button text measures 4.92:1 — WCAG AA on the
-  // primary call to action in both themes (HGH-04). Matches the token default.
-  primaryColor: '#db145c',
-  secondaryColor: '#fb94a7',
+  // XFIV lime from the design system. Button text on it is #121212
+  // (16.9:1), so the primary control clears WCAG AA in both themes (HGH-04).
+  // Matches the token default.
+  primaryColor: '#d7fe03',
+  secondaryColor: '#83af3b',
   legalLinks: [],
   // No outbound links by default: the built-in identity belongs to no broker,
   // so there is nowhere truthful to send a visitor. A deployment enables

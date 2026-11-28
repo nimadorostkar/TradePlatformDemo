@@ -43,11 +43,11 @@ export function NotificationBell() {
         aria-expanded={open}
         aria-label={unread > 0 ? t('Notifications, {n} unread', { n: unread }) : t('Notifications')}
         onClick={() => setOpen((o) => !o)}
-        className="relative rounded p-2 text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
+        className="xf-icon-btn"
       >
-        <Bell className="h-4 w-4" aria-hidden />
+        <Bell className="h-[18px] w-[18px]" aria-hidden />
         {unread > 0 && (
-          <span className="absolute -end-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--negative-fill)] px-1 text-[10px] font-semibold leading-none text-white">
+          <span className="absolute -end-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[var(--negative-fill)] px-1 text-[10px] font-semibold leading-none text-white">
             {unread > 99 ? '99+' : unread}
           </span>
         )}
@@ -56,10 +56,10 @@ export function NotificationBell() {
         <div
           role="dialog"
           aria-label={t('Notifications')}
-          className="absolute end-0 top-10 z-50 w-80 max-w-[calc(100vw-2rem)] rounded border border-[var(--border-strong)] bg-[var(--surface-overlay)] shadow-[var(--shadow-panel)]"
+          className="xf-menu absolute !start-auto end-0 top-14 z-50 w-96 max-w-[calc(100vw-2rem)] !p-2"
         >
-          <div className="flex items-center justify-between border-b border-[var(--border-default)] px-3 py-2">
-            <span className="text-sm font-semibold">{t('Notifications')}</span>
+          <div className="flex items-center justify-between px-3 pb-2 pt-1">
+            <span className="font-display text-lg font-medium">{t('Notifications')}</span>
             {unread > 0 && (
               <button
                 type="button"
@@ -81,7 +81,7 @@ export function NotificationBell() {
                   <button
                     type="button"
                     onClick={() => follow(n)}
-                    className="flex w-full gap-2 px-3 py-2 text-start hover:bg-[var(--surface-raised)]"
+                    className="flex w-full gap-3 rounded-[14px] px-3 py-2.5 text-start transition-colors hover:bg-[var(--surface-raised)]"
                   >
                     <span
                       className={cn(
@@ -115,7 +115,7 @@ export function NotificationBell() {
               setOpen(false);
               seeAll(event);
             }}
-            className="block border-t border-[var(--border-default)] px-3 py-2 text-center text-sm font-medium text-[var(--brand-text)] hover:underline"
+            className="mt-1 block rounded-full bg-[var(--surface-raised)] px-3 py-2.5 text-center text-sm font-semibold text-text-primary transition-colors hover:bg-[var(--text-primary)] hover:text-[var(--background-secondary)]"
           >
             {t('See all notifications')}
           </a>

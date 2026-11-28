@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { Clock } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
 import { useQuote, useQuoteWithStaleness } from '@/stores/quote-store';
 import { useSessionStore } from '@/stores/session-store';
@@ -85,10 +86,12 @@ export const StaleQuoteBadge = memo(function StaleQuoteBadge({
 
   return (
     <span
-      className="rounded bg-[var(--background-tertiary)] px-1 text-2xs text-text-muted"
+      className="inline-flex items-center gap-0.5 whitespace-nowrap text-[var(--warning)]"
       title={`No quote from the broker for ${formatQuoteAge(ageMs)}. The market may be closed.`}
     >
-      {formatQuoteAge(ageMs)} old
+      <Clock className="h-2.5 w-2.5" aria-hidden />
+      {formatQuoteAge(ageMs)}
+      <span className="sr-only"> old</span>
     </span>
   );
 });

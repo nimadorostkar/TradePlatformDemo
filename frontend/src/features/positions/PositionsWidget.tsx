@@ -113,7 +113,7 @@ export default function PositionsWidget() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-default)] px-2 py-1">
+      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-default)] px-3 py-1.5">
         <span className="text-2xs font-medium text-text-secondary">
           {positions.length} open position{positions.length === 1 ? '' : 's'}
         </span>
@@ -156,7 +156,7 @@ export default function PositionsWidget() {
         <EmptyState title="No open positions" description="Positions appear here once you trade." />
       ) : (
         <div className="widget-scroll min-h-0 flex-1">
-          <table className="w-full border-collapse text-2xs">
+          <table className="xt-table w-full border-collapse text-2xs">
             <thead className="sticky top-0 z-10 bg-[var(--background-tertiary)]">
               <tr className="text-text-muted">
                 <Th sortKey="symbol" sort={sort} onSort={toggle}>

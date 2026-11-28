@@ -54,10 +54,10 @@ export function IndicatorMenu({
         aria-label={`Indicators, ${active.length} on`}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium transition-colors',
+          'flex h-[30px] items-center gap-1 rounded-full bg-[var(--background-tertiary)] px-3 text-[11px] font-semibold transition-colors',
           active.length > 0
-            ? 'bg-[var(--surface-raised)] text-[var(--text-primary)]'
-            : 'text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)]',
+            ? 'text-[var(--text-primary)] ring-1 ring-[var(--brand-primary)]'
+            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]',
         )}
       >
         {/* The swatches of what is on, so the header still shows it at a glance. */}

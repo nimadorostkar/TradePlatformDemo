@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Clock, Lock, Zap } from 'lucide-react';
+import { AlertTriangle, Clock, Lock, Minus, Plus, Zap } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
 import { Badge, Button, Field, Input } from '@/components/ui/primitives';
 import { env } from '@/app/config/env';
@@ -458,7 +458,7 @@ export default function OrderTicketWidget() {
 
   return (
     <div className="widget-scroll flex h-full min-h-0 flex-col">
-      <div className="space-y-2 p-2">
+      <div className="space-y-3 p-3">
         <SymbolHeader symbol={symbol} displaySymbol={displaySymbol} loading={symbolLoading} />
 
         {/* Account-level, so it sits above the per-order fields rather than
@@ -467,7 +467,7 @@ export default function OrderTicketWidget() {
         <LeverageField />
 
         {readOnly && (
-          <div className="flex items-center gap-1.5 rounded border border-[var(--warning)] bg-warning/10 p-1.5 text-2xs text-[var(--warning)]">
+          <div className="flex items-center gap-1.5 rounded-[10px] bg-warning/10 px-2.5 py-2 text-2xs font-medium text-[var(--warning)]">
             <Lock className="h-3 w-3 shrink-0" aria-hidden />
             This account is read-only. Trading is disabled.
           </div>
@@ -476,7 +476,7 @@ export default function OrderTicketWidget() {
         {market === 'closed' && (
           <div
             role="status"
-            className="flex items-center gap-1.5 rounded border border-[var(--warning)] bg-warning/10 p-1.5 text-2xs text-[var(--warning)]"
+            className="flex items-center gap-1.5 rounded-[10px] bg-warning/10 px-2.5 py-2 text-2xs font-medium text-[var(--warning)]"
           >
             <Clock className="h-3 w-3 shrink-0" aria-hidden />
             Market closed{reopensIn ? ` — reopens in ${reopensIn}` : ''}.
@@ -493,7 +493,7 @@ export default function OrderTicketWidget() {
         {quoteStale && market !== 'closed' && quoteAge !== null && (
           <div
             role="status"
-            className="flex items-center gap-1.5 rounded border border-[var(--warning)] bg-warning/10 p-1.5 text-2xs text-[var(--warning)]"
+            className="flex items-center gap-1.5 rounded-[10px] bg-warning/10 px-2.5 py-2 text-2xs font-medium text-[var(--warning)]"
           >
             <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />
             No recent quotes — last price is {formatQuoteAge(quoteAge)} old.
@@ -503,7 +503,7 @@ export default function OrderTicketWidget() {
         {appliedFrom && (
           <div
             role="status"
-            className="flex items-center justify-between gap-2 rounded border border-[var(--brand-primary)] bg-brand-primary/10 p-1.5 text-2xs text-text-secondary"
+            className="flex items-center justify-between gap-2 rounded-[10px] bg-brand-primary/10 px-2.5 py-2 text-2xs text-text-secondary"
           >
             <span>Values applied from {appliedFrom}.</span>
             <button
@@ -532,18 +532,14 @@ export default function OrderTicketWidget() {
           onSell={() => requestSubmit('sell')}
         />
 
-        <div className="flex gap-1" role="group" aria-label="Order type">
+        <div className="xt-seg flex w-full" role="group" aria-label="Order type">
           {ORDER_KINDS.map((option) => (
             <button
               key={option.value}
+              type="button"
               aria-pressed={kind === option.value}
               onClick={() => setKind(option.value)}
-              className={cn(
-                'flex-1 rounded border px-1.5 py-1 text-2xs transition-colors',
-                kind === option.value
-                  ? 'border-[var(--brand-primary)] bg-brand-primary/12 text-text-primary'
-                  : 'border-[var(--border-default)] text-text-muted hover:text-text-secondary',
-              )}
+              className="h-7 flex-1"
             >
               {option.label}
             </button>
@@ -564,7 +560,17 @@ export default function OrderTicketWidget() {
               : 'Volume limits unavailable — the server will validate.'
           }
         >
-          <div className="flex gap-1">
+          <div className="flex items-center gap-1 rounded-[12px] bg-[var(--background-tertiary)] p-1">
+            <button
+              type="button"
+              aria-label="One step smaller"
+              onClick={() =>
+                setVolume(stepVolume(volume, -1, symbol?.volumeStep, symbol?.volumeMin))
+              }
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
+            >
+              <Minus className="h-3.5 w-3.5" aria-hidden />
+            </button>
             <Input
               id="order-volume"
               inputMode="decimal"
@@ -576,8 +582,20 @@ export default function OrderTicketWidget() {
               // "Enter a valid volume." (2026-08-21 QA). Selecting on focus
               // means the next keystroke always replaces.
               onFocus={(event) => event.currentTarget.select()}
-              className="flex-1"
+              className="h-8 flex-1 border-0 bg-transparent text-center font-display text-base font-semibold tabular-nums shadow-none focus:shadow-none"
             />
+            <button
+              type="button"
+              aria-label="One step larger"
+              onClick={() =>
+                setVolume(stepVolume(volume, 1, symbol?.volumeStep, symbol?.volumeMin))
+              }
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-[9px] text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden />
+            </button>
+          </div>
+          <div className="mt-1.5 flex gap-1">
             {presets.map((preset) => (
               <button
                 key={preset}
@@ -587,7 +605,13 @@ export default function OrderTicketWidget() {
                 // reliably set the value" looks like from outside.
                 type="button"
                 onClick={() => setVolume(preset)}
-                className="min-w-6 rounded border border-[var(--border-default)] px-1.5 text-2xs text-text-muted hover:text-text-primary"
+                aria-pressed={volume === preset}
+                className={cn(
+                  'h-6 flex-1 rounded-full text-2xs font-semibold tabular-nums transition-colors',
+                  volume === preset
+                    ? 'bg-[var(--surface-raised)] text-text-primary'
+                    : 'bg-[var(--background-tertiary)] text-text-muted hover:text-text-primary',
+                )}
               >
                 {preset}
               </button>
@@ -720,8 +744,8 @@ function SymbolHeader({
   return (
     <div className="space-y-0.5">
       <div className="flex items-center gap-2">
-        <SymbolLogo symbol={displaySymbol} size={18} />
-        <span className="text-sm font-semibold">{displaySymbol}</span>
+        <SymbolLogo symbol={displaySymbol} size={22} />
+        <span className="font-display text-base font-semibold tracking-tight">{displaySymbol}</span>
         {symbol?.type ? <Badge>{symbol.type}</Badge> : null}
       </div>
       <p className="truncate text-2xs text-text-muted">
@@ -789,8 +813,18 @@ function PriceButtons({
       ? `Last broker quote ${formatQuoteAge(ageMs)} ago — this is not a live price`
       : undefined;
 
+  const spread = quote ? (Number(quote.ask) - Number(quote.bid)) * 10 ** digits : null;
+
   return (
-    <div className="grid grid-cols-2 gap-1">
+    <div className="relative grid grid-cols-2 gap-1.5">
+      {spread !== null && Number.isFinite(spread) && (
+        <span
+          className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[var(--background-secondary)] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-text-secondary ring-2 ring-[var(--background-secondary)]"
+          title="Spread in points"
+        >
+          {spread.toFixed(1)}
+        </span>
+      )}
       <Button
         variant="sell"
         size="lg"
@@ -800,7 +834,7 @@ function PriceButtons({
         // A ring, not a preselection: the intent is shown so a trader can see
         // the ladder meant SELL, while the act of choosing stays theirs.
         className={cn(
-          'flex-col gap-0 py-1',
+          'h-14 flex-col gap-0 rounded-[14px] py-1',
           preferredSide === 'sell' && 'ring-2 ring-[var(--focus-ring)]',
         )}
         // A disabled trading button with no stated reason is indistinguishable
@@ -810,8 +844,8 @@ function PriceButtons({
         title={(sellDisabled ? sellBlockedBecause : null) ?? staleTitle}
         aria-label={sellDisabled && sellBlockedBecause ? `Sell — ${sellBlockedBecause}` : undefined}
       >
-        <span className="text-2xs font-normal opacity-90">SELL</span>
-        <span className={cn('tabular text-base font-semibold', stale && 'opacity-50')}>
+        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">Sell</span>
+        <span className={cn('tabular font-display text-xl font-semibold', stale && 'opacity-50')}>
           {quote ? Number(quote.bid).toFixed(digits) : '—'}
         </span>
       </Button>
@@ -822,14 +856,14 @@ function PriceButtons({
         loading={submitting}
         onClick={onBuy}
         className={cn(
-          'flex-col gap-0 py-1',
+          'h-14 flex-col gap-0 rounded-[14px] py-1',
           preferredSide === 'buy' && 'ring-2 ring-[var(--focus-ring)]',
         )}
         title={(buyDisabled ? buyBlockedBecause : null) ?? staleTitle}
         aria-label={buyDisabled && buyBlockedBecause ? `Buy — ${buyBlockedBecause}` : undefined}
       >
-        <span className="text-2xs font-normal opacity-90">BUY</span>
-        <span className={cn('tabular text-base font-semibold', stale && 'opacity-50')}>
+        <span className="text-[10px] font-semibold uppercase tracking-wider opacity-80">Buy</span>
+        <span className={cn('tabular font-display text-xl font-semibold', stale && 'opacity-50')}>
           {quote ? Number(quote.ask).toFixed(digits) : '—'}
         </span>
       </Button>
@@ -868,7 +902,7 @@ function SubmissionStatus({
 }) {
   if (error) {
     return (
-      <div className="flex items-start gap-1.5 rounded border border-[var(--negative)] bg-negative/10 p-1.5 text-2xs text-[var(--negative)]">
+      <div className="flex items-start gap-1.5 rounded-[10px] bg-negative/10 px-2.5 py-2 text-2xs text-[var(--negative)]">
         <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
         <div role="alert">
           <p>{error.message}</p>
@@ -891,7 +925,7 @@ function SubmissionStatus({
     return (
       <div
         role="status"
-        className="rounded border border-[var(--warning)] bg-warning/10 p-1.5 text-2xs text-[var(--warning)]"
+        className="rounded-[10px] bg-warning/10 px-2.5 py-2 text-2xs font-medium text-[var(--warning)]"
       >
         Outcome unknown — reconciling with the trading server. Check {destination} before retrying.
       </div>
@@ -904,7 +938,7 @@ function SubmissionStatus({
     return (
       <div
         role="status"
-        className="rounded border border-[var(--positive)] bg-positive/10 p-1.5 text-2xs text-[var(--positive)]"
+        className="rounded-[10px] bg-positive/10 px-2.5 py-2 text-2xs text-[var(--positive)]"
       >
         Confirmed{id} — now visible in {destination}.
       </div>
@@ -915,7 +949,7 @@ function SubmissionStatus({
     return (
       <div
         role="status"
-        className="rounded border border-[var(--warning)] bg-warning/10 p-1.5 text-2xs text-[var(--warning)]"
+        className="rounded-[10px] bg-warning/10 px-2.5 py-2 text-2xs font-medium text-[var(--warning)]"
       >
         Accepted{id}, but not yet visible in {destination}. Check {destination} and History before
         retrying — do not resubmit blindly.
@@ -926,9 +960,31 @@ function SubmissionStatus({
   return (
     <div
       role="status"
-      className="rounded border border-[var(--positive)] bg-positive/10 p-1.5 text-2xs text-[var(--positive)]"
+      className="rounded-[10px] bg-positive/10 px-2.5 py-2 text-2xs text-[var(--positive)]"
     >
       Accepted by the trading server{id}. Awaiting confirmation in Positions.
     </div>
   );
+}
+
+/**
+ * One step up or down from the typed volume, on the symbol's step grid and
+ * never below its minimum. An unparseable value starts from the minimum.
+ */
+function stepVolume(
+  current: string,
+  direction: 1 | -1,
+  step: number | string | null | undefined,
+  min: number | string | null | undefined,
+): string {
+  const stepN = Number(step) > 0 ? Number(step) : 0.01;
+  const minN = Number(min) > 0 ? Number(min) : stepN;
+  const decimals = Math.max(0, (String(stepN).split('.')[1] ?? '').length);
+  const value = Number(current);
+  if (!Number.isFinite(value) || value <= 0) return minN.toFixed(decimals);
+  // On the grid: one step. Between steps: to the neighbouring grid line.
+  const q = value / stepN;
+  const k = direction > 0 ? Math.floor(q + 1e-9) + 1 : Math.ceil(q - 1e-9) - 1;
+  const next = k * stepN;
+  return Math.max(minN, next).toFixed(decimals);
 }

@@ -17,7 +17,9 @@ import {
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts';
+import { CandlestickChart } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
+import { SymbolLogo } from '@/features/watchlist/SymbolLogo';
 import { ErrorState } from '@/components/ui/primitives';
 import { formatPrice } from '@/domain/market/price-format';
 import { useSymbolMetadata } from '@/features/order-ticket/useSymbolMetadata';
@@ -103,14 +105,14 @@ function readPalette(): Palette {
   const css = getComputedStyle(document.documentElement);
   const token = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
   return {
-    background: token('--background-primary', '#0b0e14'),
+    background: token('--background-secondary', '#141415'),
     text: token('--text-primary', '#e6e8eb'),
     muted: token('--text-muted', '#8b93a1'),
     grid: token('--border-default', '#1f2733'),
     border: token('--border-strong', '#2b3442'),
     up: token('--positive', '#22c55e'),
     down: token('--negative', '#ef4444'),
-    brand: token('--brand-primary', '#db145c'),
+    brand: token('--brand-primary', '#d7fe03'),
   };
 }
 
@@ -723,29 +725,90 @@ export function ChartPane({ paneId, symbol, interval, isPrimary }: ChartPaneProp
       timeZone: 'UTC',
     });
 
-  const chip = (active: boolean) =>
-    cn(
-      'rounded px-1.5 py-0.5 text-2xs font-medium transition-colors',
-      active
-        ? 'bg-[var(--brand-primary)] text-[var(--brand-primary-contrast)]'
-        : 'text-[var(--text-muted)] hover:bg-[var(--surface-raised)] hover:text-[var(--text-primary)]',
-    );
+  const lastClose = series.lastBar?.close ?? null;
+  const lastUp = change === null || change >= 0;
 
   return (
     <section
       aria-label={`${symbol} chart`}
-      className="flex h-full min-h-0 flex-col bg-[var(--background-primary)]"
+      className="flex h-full min-h-0 flex-col bg-[var(--background-secondary)]"
     >
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[var(--border-default)] px-3 py-1.5 text-xs">
-        <span className="font-semibold text-[var(--text-primary)]">{symbol}</span>
-        {meta?.description && (
-          <span className="truncate text-[var(--text-muted)]">{meta.description}</span>
-        )}
+      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 pb-1 pt-2.5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <SymbolLogo symbol={symbol} size={24} />
+          <div className="flex min-w-0 flex-col">
+            <span className="font-display text-base font-semibold leading-5 tracking-tight text-[var(--text-primary)]">
+              {symbol}
+            </span>
+            {meta?.description && (
+              <span className="max-w-72 truncate text-2xs leading-4 text-[var(--text-muted)]">
+                {meta.description}
+              </span>
+            )}
+          </div>
+          {lastClose !== null && !hovered && (
+            <span className="ms-1 flex items-baseline gap-2">
+              <span className="font-display text-lg font-semibold tabular-nums tracking-tight text-[var(--text-primary)]">
+                {formatPrice(lastClose, digits)}
+              </span>
+              {change !== null && changePct !== null && (
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-2xs font-semibold tabular-nums',
+                    lastUp
+                      ? 'bg-[rgb(var(--positive-rgb)/12%)] text-[var(--positive)]'
+                      : 'bg-[rgb(var(--negative-rgb)/12%)] text-[var(--negative)]',
+                  )}
+                >
+                  {formatSigned(change, digits)} ({formatSigned(changePct, 2)}%)
+                </span>
+              )}
+            </span>
+          )}
+        </div>
+        <div className="ms-auto flex flex-wrap items-center gap-2">
+          <div role="group" aria-label="Chart style" className="xt-seg">
+            {CHART_STYLES.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={option === style}
+                onClick={() => chooseStyle(option)}
+              >
+                {CHART_STYLE_LABELS[option]}
+              </button>
+            ))}
+          </div>
+          <IndicatorMenu
+            active={settings.indicators}
+            onToggle={toggleIndicator}
+            onClear={() => setPaneChartState(paneId, { ...settings, indicators: [] })}
+          />
+          <div role="group" aria-label="Chart interval" className="xt-seg">
+            {INTERVALS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={option === resolvedInterval}
+                onClick={() => chooseInterval(option)}
+              >
+                {INTERVAL_LABELS[option]}
+              </button>
+            ))}
+          </div>
+        </div>
+      </header>
+
+      <div className="relative min-h-0 flex-1">
+        <div ref={containerRef} data-testid={`chart-pane-${paneId}`} className="absolute inset-0" />
+        {/* The bar legend floats over the plot, top-left, the way traders
+            read it: time, OHLC, change and volume of the bar under the cursor
+            (or the latest bar). */}
         <span
           data-testid="chart-legend"
           data-last-bar-time={series.lastBar?.time ?? ''}
           data-last-bar-close={series.lastBar?.close ?? ''}
-          className="flex items-center gap-2 font-mono tabular-nums text-[var(--text-secondary)]"
+          className="pointer-events-none absolute start-3 top-1.5 z-[5] flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-2xs tabular-nums text-[var(--text-secondary)]"
         >
           {hoveredTime && <span className="text-[var(--text-muted)]">{hoveredTime} UTC</span>}
           {legend.map((item) => (
@@ -756,7 +819,7 @@ export function ChartPane({ paneId, symbol, interval, isPrimary }: ChartPaneProp
               </span>
             </span>
           ))}
-          {change !== null && changePct !== null && (
+          {hovered && change !== null && changePct !== null && (
             <span className={change >= 0 ? 'text-[var(--positive)]' : 'text-[var(--negative)]'}>
               {formatSigned(change, digits)} ({formatSigned(changePct, 2)}%)
             </span>
@@ -768,45 +831,6 @@ export function ChartPane({ paneId, symbol, interval, isPrimary }: ChartPaneProp
             </span>
           )}
         </span>
-        <div className="ml-auto flex flex-wrap items-center gap-x-2 gap-y-1">
-          <div role="group" aria-label="Chart style" className="flex items-center gap-0.5">
-            {CHART_STYLES.map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={option === style}
-                onClick={() => chooseStyle(option)}
-                className={chip(option === style)}
-              >
-                {CHART_STYLE_LABELS[option]}
-              </button>
-            ))}
-          </div>
-          <span aria-hidden className="h-3 w-px bg-[var(--border-default)]" />
-          <IndicatorMenu
-            active={settings.indicators}
-            onToggle={toggleIndicator}
-            onClear={() => setPaneChartState(paneId, { ...settings, indicators: [] })}
-          />
-          <span aria-hidden className="h-3 w-px bg-[var(--border-default)]" />
-          <div role="group" aria-label="Chart interval" className="flex items-center gap-0.5">
-            {INTERVALS.map((option) => (
-              <button
-                key={option}
-                type="button"
-                aria-pressed={option === resolvedInterval}
-                onClick={() => chooseInterval(option)}
-                className={chip(option === resolvedInterval)}
-              >
-                {INTERVAL_LABELS[option]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
-
-      <div className="relative min-h-0 flex-1">
-        <div ref={containerRef} data-testid={`chart-pane-${paneId}`} className="absolute inset-0" />
 
         {!atLiveEdge && series.status === 'ready' && (
           <button
@@ -828,9 +852,26 @@ export function ChartPane({ paneId, symbol, interval, isPrimary }: ChartPaneProp
         {series.status === 'empty' && (
           <div
             role="status"
-            className="absolute inset-0 z-10 flex items-center justify-center bg-[var(--background-primary)] text-sm text-[var(--text-muted)]"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 bg-[var(--background-secondary)] text-center"
           >
-            No history for {symbol} at {INTERVAL_LABELS[resolvedInterval]}.
+            <span className="grid h-12 w-12 place-items-center rounded-full bg-[var(--surface-raised)] text-[var(--text-muted)]">
+              <CandlestickChart className="h-5 w-5" aria-hidden />
+            </span>
+            <span className="font-display text-base font-semibold text-[var(--text-primary)]">
+              No {INTERVAL_LABELS[resolvedInterval]} bars for {symbol} yet
+            </span>
+            <span className="max-w-72 text-xs text-[var(--text-muted)]">
+              The market may be closed or this timeframe has no history. Try a longer one.
+            </span>
+            {resolvedInterval !== '1D' && (
+              <button
+                type="button"
+                onClick={() => chooseInterval('1D')}
+                className="h-9 rounded-full bg-[var(--brand-primary)] px-4 text-xs font-semibold text-[var(--brand-primary-contrast)] transition-shadow hover:shadow-[var(--shadow-glow)]"
+              >
+                Show daily chart
+              </button>
+            )}
           </div>
         )}
         {series.status === 'error' && (

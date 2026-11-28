@@ -98,9 +98,10 @@ export function PanelsMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         title="Open a panel"
+        className="h-9 rounded-full px-3"
       >
-        <PanelsTopLeft className="h-3 w-3" aria-hidden />
-        <span>Panels</span>
+        <PanelsTopLeft className="h-3.5 w-3.5" aria-hidden />
+        <span className="max-2xl:sr-only">Panels</span>
         <ChevronDown className="h-2.5 w-2.5" aria-hidden />
       </Button>
 
@@ -108,7 +109,7 @@ export function PanelsMenu({
         <div
           role="menu"
           aria-label="Panels"
-          className="absolute right-0 top-7 z-50 max-h-96 w-64 overflow-y-auto rounded border border-[var(--border-strong)] bg-[var(--surface-overlay)] p-1 shadow-[var(--shadow-panel)]"
+          className="absolute right-0 top-11 z-50 max-h-96 w-64 overflow-y-auto rounded-[16px] border border-[var(--border-default)] bg-[var(--surface-overlay)] p-1.5 shadow-[var(--shadow-panel)]"
         >
           {entries.map(({ widget, enabled, reason, isOpen }) => {
             // Before the gateway has answered, a gated panel is neither
@@ -127,7 +128,7 @@ export function PanelsMenu({
                 title={disabled ? (reason ?? undefined) : widget.description}
                 onClick={() => toggle(widget.id, isOpen, widget.defaultRegion)}
                 className={cn(
-                  'flex w-full items-center gap-2 rounded px-2 py-1 text-left text-2xs',
+                  'flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-xs',
                   disabled
                     ? 'cursor-not-allowed text-text-muted'
                     : 'text-text-primary hover:bg-[var(--surface-raised)]',

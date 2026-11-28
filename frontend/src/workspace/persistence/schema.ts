@@ -145,11 +145,11 @@ export function createDefaultWorkspace(
       left: {
         groups: [group(['watchlist', 'symbol-search'], 60), group(['favorites'], 40)],
         collapsed: false,
-        size: 17,
+        size: 20,
         pinned: true,
       },
       right: {
-        groups: [group(['order-ticket'], 62), group(['symbol-details', 'risk-calculator'], 38)],
+        groups: [group(['order-ticket'], 74), group(['symbol-details', 'risk-calculator'], 26)],
         collapsed: false,
         size: 20,
         pinned: true,
@@ -169,7 +169,7 @@ export function createDefaultWorkspace(
           ),
         ],
         collapsed: false,
-        size: 26,
+        size: 24,
         pinned: true,
       },
       'center-overlay': { groups: [], collapsed: true, size: 20, pinned: false },

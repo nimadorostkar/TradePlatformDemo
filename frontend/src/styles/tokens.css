@@ -10,123 +10,119 @@
  * against their own surfaces.
  */
 
+/* XFIV design system (lumin direction): black ground, near-black cards, lime
+   as the only signal. Values follow the XFIV design system tokens. */
 :root,
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --background-primary: #080b10;
-  --background-secondary: #0d1117;
-  --background-tertiary: #131922;
-  --surface-raised: #182031;
-  --surface-overlay: #1c2536;
+  --background-primary: #000000;
+  --background-secondary: #141415;
+  --background-tertiary: #1c1c1e;
+  --surface-raised: #232325;
+  --surface-overlay: #1a1a1c;
 
-  --border-default: #202735;
-  --border-strong: #2e3849;
+  --border-default: #262629;
+  --border-strong: #38383d;
 
-  --text-primary: #f4f7fb;
-  --text-secondary: #9aa4b2;
-  /* 4.66:1 on the raised surface and better on every darker one — the old
-     #697586 measured 4.21:1 against the primary background and failed AA
-     everywhere this token is used (HGH-04). */
-  --text-muted: #7e8a9d;
+  --text-primary: #f5f5f7;
+  --text-secondary: #b4b4ba;
+  /* 5.3:1 on #232325, the lightest surface it sits on. */
+  --text-muted: #94949b;
 
-  /* Held as CHANNELS so a Tailwind opacity modifier can reach them. Tailwind 3
-     silently emits nothing for an opacity modifier on an arbitrary var()
-     colour — `bg-[var(--negative)]/10` compiles to no rule at all — so every
-     tinted callout and badge in the terminal was rendering fully transparent.
-     Registered in tailwind.config.js as rgb(var(--x-rgb) / <alpha-value>),
-     which makes `bg-negative/10` a real rule. The flat token stays for the
-     many places that want the colour at full strength. */
-  --positive-rgb: 22 199 132;
-  --negative-rgb: 234 57 67;
-  --warning-rgb: 245 165 36;
-  --info-rgb: 56 189 248;
+  --positive-rgb: 34 208 128;
+  --negative-rgb: 255 84 84;
+  --warning-rgb: 255 184 46;
+  --info-rgb: 150 140 255;
 
   --positive: rgb(var(--positive-rgb));
   --negative: rgb(var(--negative-rgb));
   --warning: rgb(var(--warning-rgb));
   --info: rgb(var(--info-rgb));
 
-  --positive-flash: rgb(22 199 132 / 22%);
-  --negative-flash: rgb(234 57 67 / 22%);
-
-  /* Standing washes, for a surface that is PERMANENTLY one side of a market —
-     the two halves of a ladder — as opposed to the flashes above, which mark a
-     tick and fade. Far fainter than a flash on purpose: a wash that competes
-     with a flash makes the moving thing the harder one to see.
-
-     These exist as tokens because Tailwind 3 silently emits NOTHING for an
-     opacity modifier on an arbitrary var() colour: `bg-[var(--negative)]/10`
-     compiles to no rule at all, so the tint just never appears. */
+  --positive-flash: rgb(34 208 128 / 22%);
+  --negative-flash: rgb(255 84 84 / 22%);
   --positive-wash: rgb(var(--positive-rgb) / 7%);
   --negative-wash: rgb(var(--negative-rgb) / 7%);
   --negative-notice: rgb(var(--negative-rgb) / 12%);
 
-  /* 219 20 92 = #db145c, XFIV's pink deepened from #ff216f: white text on
-     the primary button reads 4.92:1, where xfiv.com's own shade sits at
-     3.68:1 — below AA on the single most important control (HGH-04). */
-  --brand-primary-rgb: 219 20 92;
+  /* XFIV lime. Text on it is always near-black (16.9:1). */
+  --brand-primary-rgb: 215 254 3;
   --brand-primary: rgb(var(--brand-primary-rgb));
-  --brand-secondary: #fb94a7;
-  --brand-primary-contrast: #ffffff;
-  /* Brand-coloured text (links, active tabs): the primary is too dark to read
-     on these surfaces (3.8:1), so text uses it lightened (5:1 or more). It
-     follows a broker's runtime colour. */
-  --brand-text: color-mix(in srgb, var(--brand-primary) 65%, #ffffff);
-  /* A red for small white text on it, such as an unread count (4.7:1). */
-  --negative-fill: rgb(195 31 43);
+  --brand-secondary: #83af3b;
+  --brand-primary-contrast: #121212;
+  --brand-text: var(--brand-primary);
+  --negative-fill: rgb(196 32 44);
+  /* Text on the BUY fill: the bright dark-theme green needs dark text (9:1). */
+  --on-positive: #04140b;
 
-  --focus-ring: #ff7aa5;
+  --focus-ring: #d7fe03;
 
-  --shadow-panel: 0 8px 24px rgb(0 0 0 / 45%);
+  --shadow-panel: 0 16px 40px rgb(0 0 0 / 55%);
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 6%);
+  --shadow-lift: 0 0 0 1px rgb(255 255 255 / 8%), 0 18px 40px rgb(0 0 0 / 50%);
+  --shadow-glow: 0 10px 30px rgb(215 254 3 / 22%);
+
+  --card-inverse: #1a1a1c;
+  --on-inverse: #ffffff;
+  --on-inverse-muted: #9a9a9a;
+  --hatch: rgb(255 255 255 / 16%);
 }
 
+/* Light: pale grey page, white cards, black hero cards, lime fills. */
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --background-primary: #f6f8fb;
+  --background-primary: #f5f5f8;
   --background-secondary: #ffffff;
-  --background-tertiary: #eef2f7;
-  --surface-raised: #ffffff;
+  --background-tertiary: #f0f0f4;
+  --surface-raised: #ececf1;
   --surface-overlay: #ffffff;
 
-  --border-default: #dbe2ec;
-  --border-strong: #c2ccdb;
+  --border-default: #e4e4ea;
+  --border-strong: #cfcfd8;
 
-  --text-primary: #0d1520;
-  --text-secondary: #4a5769;
-  /* 4.88:1 on the tertiary surface, 5.16:1 on the primary — the old #6b7889
-     measured 4.22:1 on the app background and failed AA (HGH-04). */
-  --text-muted: #5d6a7e;
+  --text-primary: #121212;
+  --text-secondary: #43434b;
+  /* 4.9:1 on #f0f0f4; lumin's #949494 fails on a light page. */
+  --text-muted: #66707b;
 
-  /* Darkened against the light surface so P/L and status text clears AA
-     (4.5:1) on white and on its own 6–14 % tints. */
-  --positive-rgb: 8 116 75;
-  --negative-rgb: 195 31 43;
-  --warning-rgb: 142 89 3;
-  --info-rgb: 3 105 161;
+  --positive-rgb: 8 122 74;
+  --negative-rgb: 200 30 45;
+  --warning-rgb: 146 92 0;
+  --info-rgb: 84 64 214;
 
   --positive: rgb(var(--positive-rgb));
   --negative: rgb(var(--negative-rgb));
   --warning: rgb(var(--warning-rgb));
   --info: rgb(var(--info-rgb));
 
-  --positive-flash: rgb(10 143 93 / 14%);
-  --negative-flash: rgb(195 31 43 / 14%);
-
+  --positive-flash: rgb(8 122 74 / 14%);
+  --negative-flash: rgb(200 30 45 / 14%);
   --positive-wash: rgb(var(--positive-rgb) / 6%);
   --negative-wash: rgb(var(--negative-rgb) / 6%);
   --negative-notice: rgb(var(--negative-rgb) / 10%);
 
-  --brand-primary-rgb: 219 20 92;
+  --brand-primary-rgb: 215 254 3;
   --brand-primary: rgb(var(--brand-primary-rgb));
-  --brand-secondary: #e8457f;
-  --brand-primary-contrast: #ffffff;
-  --brand-text: var(--brand-primary);
+  --brand-secondary: #83af3b;
+  --brand-primary-contrast: #121212;
+  /* Lime cannot be text on white; links and active text use deep olive (7.6:1). */
+  --brand-text: #3d5700;
+  --negative-fill: rgb(196 32 44);
+  --on-positive: #ffffff;
 
-  --focus-ring: #db145c;
+  --focus-ring: #5440d6;
 
-  --shadow-panel: 0 4px 16px rgb(15 26 43 / 12%);
+  --shadow-panel: 0 18px 44px rgb(18 18 18 / 14%);
+  --shadow-card: 0 1px 2px rgb(18 18 18 / 4%), 0 8px 24px rgb(18 18 18 / 4%);
+  --shadow-lift: 0 2px 4px rgb(18 18 18 / 5%), 0 20px 44px rgb(18 18 18 / 10%);
+  --shadow-glow: 0 12px 30px rgb(160 200 0 / 35%);
+
+  --card-inverse: #000000;
+  --on-inverse: #ffffff;
+  --on-inverse-muted: #9a9a9a;
+  --hatch: rgb(18 18 18 / 14%);
 }
 
 /* Density affects table/list row height only; it never changes font size below
@@ -139,4 +135,42 @@
 }
 :root[data-density='relaxed'] {
   --row-height: 2.25rem;
+}
+
+/* Shape and motion. The terminal keeps tight corners; the client area
+   (.xf-ca) switches to the design system's soft ones. */
+:root {
+  --r: 6px;
+  --r-md: 8px;
+  --r-lg: 10px;
+  --r-xl: 14px;
+  --r-btn: 8px;
+  --r-input: 6px;
+  --font-display: 'Urbanist Variable', 'Urbanist', 'Inter Variable', system-ui, sans-serif;
+  --font-sans: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: linear(
+    0,
+    0.009,
+    0.035 2.1%,
+    0.141 4.4%,
+    0.723 12.9%,
+    0.938 16.7%,
+    1.017 20.4%,
+    1.067 24.6%,
+    1.077 27.8%,
+    1.07 31.5%,
+    1.017 41.6%,
+    0.995 47.5%,
+    0.998 63%,
+    1
+  );
+}
+.xf-ca {
+  --r: 14px;
+  --r-md: 20px;
+  --r-lg: 28px;
+  --r-xl: 36px;
+  --r-btn: 999px;
+  --r-input: 14px;
 }

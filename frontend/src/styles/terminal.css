@@ -1,0 +1,179 @@
+/*
+ * XFIV design system, trading-terminal layer: dense like a terminal must be,
+ * but with the client area's shapes (pills, round icon buttons, Urbanist
+ * figures) so the two products read as one.
+ */
+
+/* Round icon button for the terminal chrome. */
+/* Display sits in a cascade layer so Tailwind's hidden / max-lg:hidden win. */
+@layer xt-display {
+  .xt-icon {
+    display: inline-grid;
+  }
+  .xt-pill {
+    display: flex;
+  }
+}
+.xt-icon {
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: var(--text-secondary);
+  background: var(--background-secondary);
+  transition:
+    color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 200ms ease,
+    transform 250ms var(--ease-spring);
+}
+.xt-icon:hover {
+  color: var(--text-primary);
+  box-shadow: 0 0 0 1.5px var(--brand-primary);
+}
+.xt-icon:active {
+  transform: scale(0.93);
+}
+.xt-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* A soft pill that groups header pieces. */
+.xt-pill {
+  align-items: center;
+  height: 44px;
+  border-radius: 999px;
+  background: var(--background-secondary);
+}
+
+/* Header figure: small label over an Urbanist value. */
+.xt-metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding-inline: 14px;
+  white-space: nowrap;
+}
+.xt-metric + .xt-metric {
+  border-inline-start: 1px solid var(--border-default);
+}
+.xt-metric__k {
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.xt-metric__v {
+  font-family: var(--font-display);
+  font-size: 14px;
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Segmented control inside widgets (order type, chart type, intervals). */
+.xt-seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--background-tertiary);
+}
+.xt-seg > button {
+  height: 24px;
+  padding-inline: 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition:
+    background-color 200ms var(--ease-out-expo),
+    color 150ms ease;
+}
+.xt-seg > button:hover {
+  color: var(--text-primary);
+}
+.xt-seg > button[aria-pressed='true'],
+.xt-seg > button[aria-selected='true'],
+.xt-seg > button[data-active] {
+  background: var(--surface-raised);
+  color: var(--text-primary);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+}
+
+/* Bid / ask price boxes in the watchlist. */
+.xt-px {
+  display: inline-flex;
+  justify-content: flex-end;
+  min-width: 60px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-family: var(--font-display);
+  font-size: 12.5px;
+  line-height: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.xt-px--bid {
+  background: rgb(var(--negative-rgb) / 10%);
+  color: var(--negative);
+}
+.xt-px--ask {
+  background: rgb(var(--positive-rgb) / 10%);
+  color: var(--positive);
+}
+
+/* Rows that lift slightly under the pointer. */
+.xt-row {
+  border-radius: 10px;
+  transition: background-color 150ms ease;
+}
+.xt-row:hover {
+  background: var(--surface-raised);
+}
+.xt-row[aria-selected='true'] {
+  background: var(--surface-raised);
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
+[dir='rtl'] .xt-row[aria-selected='true'] {
+  box-shadow: inset -3px 0 0 var(--brand-primary);
+}
+
+/* Trading grids (positions, orders, history, deals, messages): airy rows,
+   quiet uppercase headers, figures in tabular Urbanist. */
+.xt-table {
+  font-size: 12px;
+}
+.xt-table thead {
+  background: var(--background-secondary);
+}
+.xt-table th {
+  padding: 8px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  box-shadow: inset 0 -1px 0 var(--border-default);
+}
+.xt-table td {
+  padding: 8px 10px;
+}
+.xt-table th:first-child,
+.xt-table td:first-child {
+  padding-inline-start: 14px;
+}
+.xt-table th:last-child,
+.xt-table td:last-child {
+  padding-inline-end: 14px;
+}
+.xt-table tbody tr {
+  border-color: var(--border-default);
+  transition: background-color 120ms ease;
+}
+.xt-table .tabular {
+  font-family: var(--font-display);
+  font-weight: 500;
+}

@@ -104,7 +104,7 @@ export function AccountPicker({
         aria-label="Select trading account"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="flex h-6 max-w-44 items-center gap-1 rounded border border-[var(--border-default)] bg-[var(--background-tertiary)] px-1.5 text-2xs text-text-primary disabled:opacity-60 max-lg:min-w-0 max-lg:max-w-32"
+        className="flex h-8 max-w-48 items-center gap-1.5 rounded-full bg-[var(--surface-raised)] px-3 text-xs font-semibold text-text-primary transition-colors hover:bg-[var(--border-strong)] disabled:opacity-60 max-lg:min-w-0 max-lg:max-w-32"
       >
         <span className="truncate">{active?.name ?? activeLogin ?? 'No accounts'}</span>
         <ChevronDown className="h-2.5 w-2.5 shrink-0 text-text-muted" aria-hidden />
@@ -124,7 +124,7 @@ export function AccountPicker({
           <div
             role="dialog"
             aria-label="Trading accounts"
-            className="absolute left-0 top-7 z-50 w-72 overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--surface-overlay)] shadow-[var(--shadow-panel)] max-lg:fixed max-lg:inset-x-2 max-lg:top-12 max-lg:w-auto"
+            className="absolute left-0 top-10 z-50 w-72 overflow-hidden rounded-[16px] border border-[var(--border-strong)] bg-[var(--surface-overlay)] shadow-[var(--shadow-panel)] max-lg:fixed max-lg:inset-x-2 max-lg:top-12 max-lg:w-auto"
           >
             {/* Always present, even for a short list: it is what holds the
                 keyboard focus and drives arrow-key navigation, so hiding it
