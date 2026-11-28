@@ -40,8 +40,17 @@ export default {
         },
         focus: 'var(--focus-ring)',
       },
+      borderRadius: {
+        // Through variables: the terminal keeps tight corners, the client
+        // area (.xf-ca) gets the design system's soft ones.
+        DEFAULT: 'var(--r)',
+        md: 'var(--r-md)',
+        lg: 'var(--r-lg)',
+        xl: 'var(--r-xl)',
+      },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        display: ['Urbanist Variable', 'Urbanist', 'Inter Variable', 'system-ui', 'sans-serif'],
+        sans: ['Inter Variable', 'Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
       },
       fontSize: {

@@ -17,7 +17,7 @@ export function ChartWorkspace() {
     const pane = panes[0];
     if (!pane) return null;
     return (
-      <div className="h-full min-h-0 bg-[var(--background-primary)]">
+      <div className="h-full min-h-0 overflow-hidden rounded-[14px] bg-[var(--background-secondary)]">
         <ChartPane paneId={pane.id} symbol={pane.symbol} interval={pane.interval} isPrimary />
       </div>
     );

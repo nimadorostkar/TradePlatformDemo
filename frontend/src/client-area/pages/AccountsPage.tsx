@@ -39,6 +39,7 @@ import {
   Select,
 } from '../components/ui';
 import { errorMessage, errorReference } from '../components/format';
+import { AccountCard as MetalCard } from '../components/AccountCard';
 import { t } from '../i18n';
 
 type SortKey = 'newest' | 'oldest' | 'balance';
@@ -163,99 +164,110 @@ function AccountCard({
   const go = (route: string) => navigate(route, { search: `?account=${account.login}` });
 
   return (
-    <Card as="article" className="p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Chip>{account.type.platform}</Chip>
-        <Chip>{account.type.title}</Chip>
-        <KindBadge kind={account.kind} />
-        <span className="ms-1 text-sm font-semibold"># {account.login}</span>
-        <span className="text-sm text-text-secondary">{account.type.title}</span>
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          aria-expanded={expanded}
-          aria-label={expanded ? t('Collapse account details') : t('Expand account details')}
-          className="ms-auto rounded p-1 text-text-secondary hover:bg-[var(--surface-raised)]"
-        >
-          <ChevronDown className={cn('h-4 w-4 transition-transform', expanded && 'rotate-180')} />
-        </button>
-      </div>
-
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-        <div className="text-4xl font-semibold tabular-nums">
-          {whole}
-          <span className="text-lg text-text-secondary">
-            .{cents ?? '00'} {account.currency}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <a
-            href={terminalUrl(account.login)}
-            className="inline-flex h-9 items-center gap-1.5 rounded bg-[var(--brand-primary)] px-3 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
-          >
-            <TrendingUp className="h-4 w-4" aria-hidden />
-            {t('Trade')}
-          </a>
-          <Button size="md" onClick={() => go(ROUTES.deposit)}>
-            <ArrowDownToLine className="h-4 w-4" aria-hidden />
-            {t('Deposit')}
-          </Button>
-          {account.kind === 'real' && (
-            <Button size="md" onClick={() => go(ROUTES.withdrawal)}>
-              <ArrowUpFromLine className="h-4 w-4" aria-hidden />
-              {t('Withdraw')}
-            </Button>
-          )}
-          <Button size="md" onClick={() => go(ROUTES.transfer)}>
-            <ArrowLeftRight className="h-4 w-4" aria-hidden />
-            {t('Transfer')}
-          </Button>
-        </div>
-      </div>
-
-      {expanded && (
-        <>
-          <div className="mt-4 grid gap-x-8 gap-y-2 rounded bg-[var(--background-tertiary)] p-4 sm:grid-cols-2">
-            <Row
-              label="Floating P/L"
-              value={
-                <span
-                  dir="ltr"
-                  className={cn(
-                    floating > 0 && 'text-[var(--positive)]',
-                    floating < 0 && 'text-[var(--negative)]',
-                  )}
-                >
-                  {formatSignedMoney(floating, account.currency)}
-                </span>
-              }
-            />
-            <Row label="Free margin" value={formatMoney(account.marginFree, account.currency)} />
-            <Row label="Equity" value={formatMoney(account.equity, account.currency)} />
-            <Row label="Max leverage" value={`1:${account.leverage}`} />
-            <Row label="Open positions" value={account.openPositions} />
-            <Row label="Pending orders" value={account.pendingOrders} />
-          </div>
-          <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-            <CopyField label={t('Server')} value={account.type.server} />
-            <CopyField
-              label={t('{platform} login', { platform: account.type.platform })}
-              value={account.login}
-            />
-            <span className="hidden h-4 w-px bg-[var(--border-default)] sm:block" aria-hidden />
+    <Card as="article" className="xf-rise p-4 sm:p-5">
+      <div className="grid gap-5 md:grid-cols-[300px_minmax(0,1fr)]">
+        <MetalCard account={account} className="min-h-[200px]" />
+        <div className="flex min-w-0 flex-col">
+          <div className="flex flex-wrap items-center gap-2">
+            <Chip>{account.type.platform}</Chip>
+            <Chip>{account.type.title}</Chip>
+            <KindBadge kind={account.kind} />
+            <span className="ms-1 font-display text-lg font-semibold"># {account.login}</span>
             <button
               type="button"
-              onClick={onChangePassword}
-              className="inline-flex items-center gap-1.5 text-text-secondary hover:text-text-primary"
+              onClick={() => setExpanded((v) => !v)}
+              aria-expanded={expanded}
+              aria-label={expanded ? t('Collapse account details') : t('Expand account details')}
+              className="xf-icon-btn ms-auto !h-9 !w-9 !shadow-none"
             >
-              <KeyRound className="h-4 w-4" aria-hidden />
-              {account.hasTradingPassword
-                ? t('Change trading password')
-                : t('Set trading password')}
+              <ChevronDown
+                className={cn(
+                  'h-4 w-4 transition-transform duration-300',
+                  expanded && 'rotate-180',
+                )}
+              />
             </button>
           </div>
-        </>
-      )}
+          <div className="mt-3 flex flex-wrap items-end justify-between gap-4">
+            <div className="font-display text-[40px] font-medium leading-[44px] tabular-nums">
+              {whole}
+              <span className="text-text-muted">
+                .{cents ?? '00'} {account.currency}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <a
+                href={terminalUrl(account.login)}
+                className="inline-flex h-10 items-center gap-1.5 bg-[var(--brand-primary)] px-4 text-sm text-[var(--brand-primary-contrast)]"
+              >
+                <TrendingUp className="h-4 w-4" aria-hidden />
+                {t('Trade')}
+              </a>
+              <Button size="md" onClick={() => go(ROUTES.deposit)}>
+                <ArrowDownToLine className="h-4 w-4" aria-hidden />
+                {t('Deposit')}
+              </Button>
+              {account.kind === 'real' && (
+                <Button size="md" onClick={() => go(ROUTES.withdrawal)}>
+                  <ArrowUpFromLine className="h-4 w-4" aria-hidden />
+                  {t('Withdraw')}
+                </Button>
+              )}
+              <Button size="md" onClick={() => go(ROUTES.transfer)}>
+                <ArrowLeftRight className="h-4 w-4" aria-hidden />
+                {t('Transfer')}
+              </Button>
+            </div>
+          </div>
+
+          {expanded && (
+            <>
+              <div className="mt-4 grid gap-x-8 gap-y-2 rounded-[20px] bg-[var(--background-tertiary)] p-4 sm:grid-cols-2">
+                <Row
+                  label="Floating P/L"
+                  value={
+                    <span
+                      dir="ltr"
+                      className={cn(
+                        floating > 0 && 'text-[var(--positive)]',
+                        floating < 0 && 'text-[var(--negative)]',
+                      )}
+                    >
+                      {formatSignedMoney(floating, account.currency)}
+                    </span>
+                  }
+                />
+                <Row
+                  label="Free margin"
+                  value={formatMoney(account.marginFree, account.currency)}
+                />
+                <Row label="Equity" value={formatMoney(account.equity, account.currency)} />
+                <Row label="Max leverage" value={`1:${account.leverage}`} />
+                <Row label="Open positions" value={account.openPositions} />
+                <Row label="Pending orders" value={account.pendingOrders} />
+              </div>
+              <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
+                <CopyField label={t('Server')} value={account.type.server} />
+                <CopyField
+                  label={t('{platform} login', { platform: account.type.platform })}
+                  value={account.login}
+                />
+                <span className="hidden h-4 w-px bg-[var(--border-default)] sm:block" aria-hidden />
+                <button
+                  type="button"
+                  onClick={onChangePassword}
+                  className="inline-flex items-center gap-1.5 text-text-secondary hover:text-text-primary"
+                >
+                  <KeyRound className="h-4 w-4" aria-hidden />
+                  {account.hasTradingPassword
+                    ? t('Change trading password')
+                    : t('Set trading password')}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
     </Card>
   );
 }

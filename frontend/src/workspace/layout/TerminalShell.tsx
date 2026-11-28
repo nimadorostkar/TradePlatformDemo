@@ -78,7 +78,6 @@ export function TerminalShell({ registry }: { registry: WidgetRegistry }) {
                     state={regions.left}
                     registry={registry}
                     direction="vertical"
-                    className="border-r border-[var(--border-default)]"
                   />
                 </Panel>
                 <ResizeHandle direction="horizontal" label="Resize left panel" />
@@ -108,7 +107,6 @@ export function TerminalShell({ registry }: { registry: WidgetRegistry }) {
                     state={regions.right}
                     registry={registry}
                     direction="vertical"
-                    className="border-l border-[var(--border-default)]"
                   />
                 </Panel>
               </>
@@ -148,7 +146,6 @@ export function TerminalShell({ registry }: { registry: WidgetRegistry }) {
               state={regions.bottom}
               registry={registry}
               direction="horizontal"
-              className="border-t border-[var(--border-default)]"
             />
           </Panel>
         </>
@@ -168,10 +165,12 @@ function ResizeHandle({
     <PanelResizeHandle
       aria-label={label}
       className={cn(
-        'group relative shrink-0 bg-[var(--border-default)] transition-colors',
-        'hover:bg-[var(--brand-primary)] data-[resize-handle-active]:bg-[var(--brand-primary)]',
+        // XFIV: panels float on the black canvas; the handle is the gap
+        // between them and lights lime when grabbed.
+        'group relative shrink-0 rounded-full bg-transparent transition-colors',
+        'hover:bg-brand-primary/40 data-[resize-handle-active]:bg-brand-primary/70',
         'focus-visible:bg-[var(--focus-ring)] focus-visible:outline-none',
-        direction === 'horizontal' ? 'w-px cursor-col-resize' : 'h-px cursor-row-resize',
+        direction === 'horizontal' ? 'w-1.5 cursor-col-resize' : 'h-1.5 cursor-row-resize',
       )}
     >
       {/* A 1px line is impossible to grab; this widens the hit area without

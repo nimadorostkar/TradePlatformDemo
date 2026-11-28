@@ -199,8 +199,10 @@ export function Region({ regionId, state, registry, direction, className }: Regi
                     // (same cue as hover/active) — a 1px line takes no useful
                     // ring, so the fill IS the focus indicator. Keyboard resize
                     // was reachable but gave no visible focus before this.
-                    'group relative shrink-0 bg-[var(--border-default)] outline-none transition-colors hover:bg-[var(--brand-primary)] focus-visible:bg-[var(--brand-primary)] data-[resize-handle-active]:bg-[var(--brand-primary)]',
-                    direction === 'vertical' ? 'h-px cursor-row-resize' : 'w-px cursor-col-resize',
+                    'group relative shrink-0 rounded-full bg-transparent outline-none transition-colors hover:bg-brand-primary/40 focus-visible:bg-[var(--brand-primary)] data-[resize-handle-active]:bg-brand-primary/70',
+                    direction === 'vertical'
+                      ? 'h-1.5 cursor-row-resize'
+                      : 'w-1.5 cursor-col-resize',
                   )}
                   aria-label="Resize panel"
                 >

@@ -105,7 +105,7 @@ export default function DealsWidget() {
         <EmptyState title="No deals" description="Deals in the selected period appear here." />
       ) : (
         <div className="widget-scroll min-h-0 flex-1">
-          <table className="w-full border-collapse text-2xs">
+          <table className="xt-table w-full border-collapse text-2xs">
             <thead className="sticky top-0 z-10 bg-[var(--background-tertiary)]">
               <tr className="text-text-muted">
                 <Th sortKey="id" sort={sort} onSort={toggle}>

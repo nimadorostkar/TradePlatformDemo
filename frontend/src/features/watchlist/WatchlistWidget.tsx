@@ -17,7 +17,7 @@ import { FALLBACK_DIGITS, useSymbolDigits } from './useSymbolDigits';
  * re-rendering the list.
  */
 
-const ROW_HEIGHT = 26;
+const ROW_HEIGHT = 48;
 
 export default function WatchlistWidget() {
   const watchlists = useWorkspace((s) => s.workspace.watchlists);
@@ -82,12 +82,12 @@ export default function WatchlistWidget() {
     // in these tables (MED-06). The intermediate scroll/positioning divs are
     // marked rowgroup/presentation so the accessibility tree stays legal.
     <div role="grid" aria-label="Watchlist" className="watchlist-root flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-1 border-b border-[var(--border-default)] p-1">
+      <div className="flex shrink-0 items-center gap-1.5 p-2">
         <select
           aria-label="Select watchlist"
           value={watchlist.id}
           onChange={(event) => setActiveWatchlist(event.target.value)}
-          className="h-6 rounded border border-[var(--border-default)] bg-[var(--background-tertiary)] px-1 text-2xs text-text-primary"
+          className="h-8 rounded-full border-0 bg-[var(--background-tertiary)] pe-6 ps-3 text-xs font-semibold text-text-primary"
         >
           {watchlists.map((list) => (
             <option key={list.id} value={list.id}>
@@ -100,7 +100,7 @@ export default function WatchlistWidget() {
           placeholder="Filter…"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          className="h-6 flex-1 text-2xs"
+          className="h-8 flex-1 rounded-full border-0 bg-[var(--background-tertiary)] px-3 text-xs"
         />
       </div>
 
@@ -112,17 +112,14 @@ export default function WatchlistWidget() {
           symbol name is given up. */}
       <div
         role="row"
-        className="watchlist-grid grid shrink-0 grid-cols-[minmax(6ch,1fr)_auto_auto_auto] gap-2 border-b border-[var(--border-default)] px-2 py-1 text-2xs font-medium text-text-muted"
+        className="watchlist-grid grid shrink-0 grid-cols-[minmax(6ch,1fr)_auto_auto] gap-1.5 px-4 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-text-muted"
       >
         <span role="columnheader">Symbol</span>
-        <span role="columnheader" className="text-right">
+        <span role="columnheader" className="min-w-[60px] text-right">
           Bid
         </span>
-        <span role="columnheader" className="text-right">
+        <span role="columnheader" className="min-w-[60px] text-right">
           Ask
-        </span>
-        <span role="columnheader" className="watchlist-spread w-8 text-right">
-          Spr
         </span>
       </div>
 
@@ -134,7 +131,7 @@ export default function WatchlistWidget() {
           }
         />
       ) : (
-        <div ref={scrollRef} role="rowgroup" className="widget-scroll min-h-0 flex-1">
+        <div ref={scrollRef} role="rowgroup" className="widget-scroll min-h-0 flex-1 px-1.5 pb-1.5">
           <div
             role="presentation"
             style={{ height: virtualizer.getTotalSize(), position: 'relative' }}
@@ -215,38 +212,54 @@ const WatchlistRow = memo(function WatchlistRow({
         }
       }}
       className={cn(
-        'watchlist-grid group grid h-full cursor-pointer grid-cols-[minmax(6ch,1fr)_auto_auto_auto] items-center gap-2 px-2 text-2xs',
-        'hover:bg-[var(--surface-raised)] focus-visible:bg-[var(--surface-raised)]',
-        isActive && 'bg-[var(--surface-raised)] text-text-primary',
+        'watchlist-grid xt-row group grid h-full cursor-pointer grid-cols-[minmax(6ch,1fr)_auto_auto] items-center gap-1.5 pe-1.5 ps-2.5 text-xs',
+        'focus-visible:bg-[var(--surface-raised)]',
+        isActive && 'text-text-primary',
       )}
     >
-      <span role="gridcell" className="flex min-w-0 items-center gap-1">
-        <button
-          aria-label={isFavorite ? `Remove ${symbol} from favorites` : `Add ${symbol} to favorites`}
-          aria-pressed={isFavorite}
-          onClick={(event) => {
-            event.stopPropagation();
-            onToggleFavorite(symbol);
-          }}
-          className="hit-target -mx-1.5 shrink-0 justify-center"
-        >
-          <Star
-            className={cn(
-              'h-2.5 w-2.5',
-              isFavorite ? 'fill-[var(--warning)] text-[var(--warning)]' : 'text-text-muted',
-            )}
-          />
-        </button>
+      <span role="gridcell" className="flex min-w-0 items-center gap-2.5">
         {/* The flag is decoration and the name is data: in a narrow dock the
             flag yields its space first (see .watchlist-flag in global.css). */}
-        <SymbolLogo symbol={symbol} size={14} className="watchlist-flag" />
-        {/* title: the tooltip survives even if a future layout truncates the
-            name — the row must never be reduced to a flag and a price. */}
-        <span className="truncate font-medium" title={symbol}>
-          {symbol}
+        <span className="watchlist-flag relative shrink-0">
+          <SymbolLogo symbol={symbol} size={22} className="watchlist-logo" />
+          <button
+            aria-label={
+              isFavorite ? `Remove ${symbol} from favorites` : `Add ${symbol} to favorites`
+            }
+            aria-pressed={isFavorite}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleFavorite(symbol);
+            }}
+            className={cn(
+              'absolute -bottom-1.5 -start-1.5 grid h-[18px] w-[18px] place-items-center rounded-full bg-[var(--background-secondary)] shadow transition-opacity',
+              !isFavorite && 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
+            )}
+          >
+            <Star
+              className={cn(
+                'h-2.5 w-2.5',
+                isFavorite ? 'fill-[var(--warning)] text-[var(--warning)]' : 'text-text-muted',
+              )}
+            />
+          </button>
         </span>
-        <DirectionIndicator displaySymbol={symbol} />
-        <StaleQuoteBadge displaySymbol={symbol} />
+        <span className="flex min-w-0 flex-col">
+          <span className="flex min-w-0 items-center gap-1">
+            {/* title: the tooltip survives even if a future layout truncates
+                the name — the row must never be reduced to a flag and a price. */}
+            <span className="truncate font-display text-[13px] font-semibold" title={symbol}>
+              {symbol}
+            </span>
+            <DirectionIndicator displaySymbol={symbol} />
+          </span>
+          <span className="flex min-w-0 items-center gap-1.5 text-[10px] leading-3 text-text-muted">
+            <span className="watchlist-spread inline-flex items-center gap-1">
+              Spr <SpreadCell displaySymbol={symbol} digits={digits} />
+            </span>
+            <StaleQuoteBadge displaySymbol={symbol} />
+          </span>
+        </span>
       </span>
 
       <span role="gridcell" className="text-right">
@@ -254,27 +267,23 @@ const WatchlistRow = memo(function WatchlistRow({
           displaySymbol={symbol}
           field="bid"
           digits={digits}
-          className="text-[var(--negative)]"
+          className="xt-px xt-px--bid"
         />
       </span>
-      <span role="gridcell" className="text-right">
+      <span role="gridcell" className="relative text-right">
         <QuoteCell
           displaySymbol={symbol}
           field="ask"
           digits={digits}
-          className="text-[var(--positive)]"
+          className="xt-px xt-px--ask"
         />
-      </span>
-
-      <span role="gridcell" className="watchlist-spread flex w-8 items-center justify-end gap-1">
-        <SpreadCell displaySymbol={symbol} digits={digits} className="group-hover:hidden" />
         <button
           aria-label={`Remove ${symbol} from watchlist`}
           onClick={(event) => {
             event.stopPropagation();
             onRemove(symbol);
           }}
-          className="hit-target hidden justify-center text-text-muted hover:text-[var(--negative)] group-hover:!inline-flex"
+          className="absolute -end-1 -top-1 hidden h-4 w-4 place-items-center rounded-full bg-[var(--surface-overlay)] text-text-muted shadow hover:text-[var(--negative)] group-hover:!grid"
         >
           <X className="h-2.5 w-2.5" />
         </button>

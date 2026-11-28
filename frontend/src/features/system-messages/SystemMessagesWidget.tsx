@@ -53,7 +53,7 @@ export default function SystemMessagesWidget() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-default)] px-2 py-1">
+      <div className="flex shrink-0 items-center gap-2 border-b border-[var(--border-default)] px-3 py-1.5">
         <select
           aria-label="Filter messages by level"
           value={levelFilter}

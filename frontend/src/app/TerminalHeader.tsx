@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  ArrowDownToLine,
   ChevronDown,
   Command,
   LayoutGrid,
@@ -134,7 +135,7 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
   // figures), and whatever still cannot fit scrolls INSIDE the header rather
   // than stretching the document sideways (BLK-02).
   return (
-    <header className="flex h-11 shrink-0 items-center gap-3 border-b border-[var(--border-default)] bg-[var(--background-secondary)] px-3 max-lg:gap-2 max-lg:overflow-x-auto max-lg:px-2">
+    <header className="flex h-[60px] shrink-0 items-center gap-2 bg-[var(--background-primary)] px-2 max-lg:gap-2 max-lg:overflow-x-auto max-lg:px-2">
       {staleBuild && (
         <button
           onClick={() => window.location.reload()}
@@ -144,9 +145,9 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
           Update available — reload
         </button>
       )}
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2 px-2">
         {/* The compact wordmark; a broken asset falls back to the text name. */}
-        <BrandLogo variant="compact" className="h-5 w-auto" onFail={() => setLogoFailed(true)} />
+        <BrandLogo variant="compact" className="h-6 w-auto" onFail={() => setLogoFailed(true)} />
         {/* The document's h1 (MED-12): heading structure used to start at the
             widgets' h3s, leaving a screen reader with no page-level anchor.
             Visually identical to the span it replaces. */}
@@ -169,7 +170,7 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
           their width and painted straight under the session buttons. With the
           natural width kept, a header that is genuinely too narrow scrolls
           (BLK-02) instead of overlapping. */}
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="xt-pill shrink-0 gap-2 pe-3 ps-1.5">
         <AccountPicker
           options={accountOptions}
           activeLogin={activeLogin}
@@ -185,12 +186,15 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
         )}
 
         {account?.server && (
-          <span className="text-2xs text-text-muted max-lg:hidden">{account.server}</span>
+          <span className="text-2xs text-text-muted max-2xl:hidden">{account.server}</span>
         )}
 
         <Badge tone={CONNECTION_TONE[effectiveConnection]}>
           <span
-            className={cn('mr-1 inline-flex', effectiveConnection === 'connected' && 'max-lg:mr-0')}
+            className={cn(
+              'mr-1 inline-flex',
+              effectiveConnection === 'connected' && 'max-2xl:mr-0',
+            )}
           >
             {effectiveConnection === 'connected' ? (
               <Wifi className="h-2.5 w-2.5" aria-hidden />
@@ -202,7 +206,7 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
               "Connected" adds nothing the colour does not. Every OTHER state
               keeps its words at any width: "Reconnecting" and "Session
               expired" are exactly the labels a trader must be able to read. */}
-          <span className={cn(effectiveConnection === 'connected' && 'max-lg:hidden')}>
+          <span className={cn(effectiveConnection === 'connected' && 'max-2xl:sr-only')}>
             {isOffline ? 'Offline' : CONNECTION_LABEL[effectiveConnection]}
           </span>
         </Badge>
@@ -219,7 +223,8 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
 
       <div
         className={cn(
-          'flex min-w-0 flex-1 items-center gap-4 overflow-x-auto max-lg:hidden',
+          // XFIV: the account figures sit in one floating pill, numbers in Urbanist.
+          'xt-pill min-w-0 flex-1 overflow-x-auto px-2 max-lg:hidden',
           // Pulsing figures say "in transit"; frozen ones would say "current".
           // `switching` alone stopped the moment the token renewal resolved,
           // which is long before the new account's snapshot lands — so the
@@ -228,55 +233,61 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
           (switching || (activeLogin !== null && account === null)) && 'animate-pulse opacity-50',
         )}
       >
+        {currency && (
+          <span
+            className="ms-1 shrink-0 rounded-full bg-[var(--surface-raised)] px-2.5 py-1 text-2xs font-semibold text-text-secondary"
+            title="All figures are in the account currency"
+          >
+            {currency}
+          </span>
+        )}
         <Metric label="Balance">
-          {account ? <Money value={account.balance} currency={currency} /> : <Unavailable />}
+          {account ? <Money value={account.balance} /> : <Unavailable />}
         </Metric>
         <Metric label="Equity">
-          {account ? <Money value={account.equity} currency={currency} /> : <Unavailable />}
+          {account ? <Money value={account.equity} /> : <Unavailable />}
         </Metric>
         <Metric label="P/L">
-          {account ? (
-            <Money value={account.profit} currency={currency} colorBySign />
-          ) : (
-            <Unavailable />
-          )}
+          {account ? <Money value={account.profit} colorBySign /> : <Unavailable />}
         </Metric>
         <Metric label="Free margin">
-          {account ? <Money value={account.marginFree} currency={currency} /> : <Unavailable />}
+          {account ? <Money value={account.marginFree} /> : <Unavailable />}
         </Metric>
         <Metric label="Margin level">
           {account?.marginLevel ? (
-            <span className="tabular">{Number(account.marginLevel).toFixed(1)}%</span>
+            <MarginLevel value={Number(account.marginLevel)} />
           ) : (
             <Unavailable label="No margin in use" />
           )}
         </Metric>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1">
-        {brand.depositUrl && (
-          <Button
-            size="xs"
-            variant="primary"
-            onClick={() => window.open(brand.depositUrl, '_blank', 'noopener,noreferrer')}
-          >
-            Deposit
-          </Button>
-        )}
+      <div className="flex shrink-0 items-center gap-1.5">
+        {/* Funding is one click from the terminal: the broker's own page when
+            branding sets one, otherwise the client area's deposit page. */}
+        <a
+          href={brand.depositUrl ?? clientAreaHref('/payments/deposit')}
+          target={brand.depositUrl ? '_blank' : undefined}
+          rel={brand.depositUrl ? 'noopener noreferrer' : undefined}
+          className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--brand-primary)] px-4 text-xs font-semibold text-[var(--brand-primary-contrast)] transition-shadow hover:shadow-[var(--shadow-glow)] max-lg:hidden"
+        >
+          <ArrowDownToLine className="h-3.5 w-3.5" aria-hidden />
+          Deposit
+        </a>
 
         {/* Command palette, panels and layouts drive the DESKTOP workspace
             shell; the five-tab mobile shell has none of those concepts, and
             fullscreen on a phone is the browser's job. Hiding them is what
             lets the header fit a 390 px viewport (BLK-02). */}
-        <Button
-          size="xs"
-          variant="ghost"
+        <button
+          type="button"
           onClick={onOpenCommandPalette}
           title="Command palette (⌘K)"
-          className="max-lg:hidden"
+          aria-label="Command palette"
+          className="xt-icon max-lg:hidden"
         >
-          <Command className="h-3 w-3" aria-hidden />
-        </Button>
+          <Command aria-hidden />
+        </button>
 
         <div className="max-lg:hidden">
           <PanelsMenu
@@ -299,15 +310,17 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
             }}
             aria-expanded={layoutMenuOpen}
             aria-haspopup="menu"
+            title={`Layout: ${workspaceName}`}
+            className="h-9 rounded-full px-3"
           >
-            <LayoutGrid className="h-3 w-3" aria-hidden />
-            <span className="max-w-20 truncate">{workspaceName}</span>
+            <LayoutGrid className="h-3.5 w-3.5" aria-hidden />
+            <span className="max-w-20 truncate max-2xl:sr-only">{workspaceName}</span>
             <ChevronDown className="h-2.5 w-2.5" aria-hidden />
           </Button>
           {layoutMenuOpen && (
             <div
               role="menu"
-              className="absolute right-0 top-7 z-50 w-48 rounded border border-[var(--border-strong)] bg-[var(--surface-overlay)] p-1 shadow-[var(--shadow-panel)]"
+              className="absolute right-0 top-11 z-50 w-56 rounded-[16px] border border-[var(--border-default)] bg-[var(--surface-overlay)] p-1.5 shadow-[var(--shadow-panel)]"
             >
               {savedLayouts.map((layout) => (
                 <button
@@ -317,7 +330,7 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
                     void loadLayout(layout.id);
                     setLayoutMenuOpen(false);
                   }}
-                  className="block w-full truncate rounded px-2 py-1 text-left text-2xs hover:bg-[var(--surface-raised)]"
+                  className="block w-full truncate rounded-[10px] px-2.5 py-2 text-left text-xs hover:bg-[var(--surface-raised)]"
                 >
                   {layout.name}
                 </button>
@@ -335,7 +348,7 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
                   if (name) void saveAs(name);
                   setLayoutMenuOpen(false);
                 }}
-                className="block w-full rounded px-2 py-1 text-left text-2xs hover:bg-[var(--surface-raised)]"
+                className="block w-full rounded-[10px] px-2.5 py-2 text-left text-xs hover:bg-[var(--surface-raised)]"
               >
                 Save layout as…
               </button>
@@ -345,7 +358,7 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
                   resetToDefault();
                   setLayoutMenuOpen(false);
                 }}
-                className="block w-full rounded px-2 py-1 text-left text-2xs hover:bg-[var(--surface-raised)]"
+                className="block w-full rounded-[10px] px-2.5 py-2 text-left text-xs hover:bg-[var(--surface-raised)]"
               >
                 Reset to default layout
               </button>
@@ -356,25 +369,23 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
         {/* The two icon buttons that survive into the phone shell get a
             40px hit area there (they measured 28x24 — fine for a pointer,
             small for a thumb next to a sign-out). Icons keep their size. */}
-        <Button
-          size="xs"
-          variant="ghost"
+        <button
+          type="button"
           onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-          className="max-lg:h-10 max-lg:w-10"
+          className="xt-icon max-lg:h-10 max-lg:w-10"
         >
-          {theme === 'dark' ? <Sun className="h-3 w-3" /> : <Moon className="h-3 w-3" />}
-        </Button>
+          {theme === 'dark' ? <Sun /> : <Moon />}
+        </button>
 
-        <Button
-          size="xs"
-          variant="ghost"
+        <button
+          type="button"
           onClick={() => void document.documentElement.requestFullscreen?.().catch(() => undefined)}
           aria-label="Enter full screen"
-          className="max-lg:hidden"
+          className="xt-icon max-lg:hidden"
         >
-          <Maximize2 className="h-3 w-3" aria-hidden />
-        </Button>
+          <Maximize2 aria-hidden />
+        </button>
 
         {unreadErrors > 0 && (
           <Badge tone="negative" className={cn('tabular')}>
@@ -387,23 +398,22 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
           href={clientAreaHref('/trading/accounts')}
           aria-label="Personal area"
           title="Personal area"
-          className="inline-flex h-7 items-center justify-center rounded px-2 text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary max-lg:h-10 max-lg:w-10"
+          className="xt-icon max-lg:h-10 max-lg:w-10"
         >
-          <CircleUser className="h-3.5 w-3.5" aria-hidden />
+          <CircleUser aria-hidden />
         </a>
 
-        <Button
-          size="xs"
-          variant="ghost"
+        <button
+          type="button"
           onClick={() => {
             services.auth.signOut();
             useSessionStore.getState().reset();
           }}
           aria-label="Sign out"
-          className="max-lg:h-10 max-lg:w-10"
+          className="xt-icon max-lg:h-10 max-lg:w-10"
         >
-          <LogOut className="h-3 w-3" aria-hidden />
-        </Button>
+          <LogOut aria-hidden />
+        </button>
       </div>
     </header>
   );
@@ -411,10 +421,34 @@ export function TerminalHeader({ onOpenCommandPalette }: { onOpenCommandPalette:
 
 function Metric({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
-      <span className="text-2xs text-text-muted">{label}</span>
-      <span className="text-xs font-medium">{children}</span>
+    <div className="xt-metric shrink-0">
+      <span className="xt-metric__k">{label}</span>
+      <span className="xt-metric__v">{children}</span>
     </div>
+  );
+}
+
+/**
+ * Margin level with a small gauge: lime while healthy, amber under 200 %,
+ * red under 100 % — the number always shows, colour is never alone.
+ */
+function MarginLevel({ value }: { value: number }) {
+  const tone =
+    value < 100 ? 'var(--negative)' : value < 200 ? 'var(--warning)' : 'var(--brand-primary)';
+  const fill = Math.max(4, Math.min(100, value / 10));
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="tabular">{value.toFixed(1)}%</span>
+      <span
+        className="h-1.5 w-10 overflow-hidden rounded-full bg-[var(--surface-raised)]"
+        aria-hidden
+      >
+        <span
+          className="block h-full rounded-full"
+          style={{ width: `${fill}%`, background: tone }}
+        />
+      </span>
+    </span>
   );
 }
 

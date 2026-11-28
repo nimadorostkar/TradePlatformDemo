@@ -1,0 +1,690 @@
+/*
+ * XFIV sign-in: a form column beside a moving brand stage. The stage is
+ * always dark (it is the brand, not the theme); the form follows the theme.
+ */
+
+.xa {
+  display: grid;
+  height: 100%;
+  min-height: 100%;
+  gap: 12px;
+  padding: 12px;
+  overflow-y: auto;
+  background: var(--background-primary);
+  font-family: var(--font-sans);
+}
+@media (min-width: 1024px) {
+  .xa {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
+    overflow: hidden;
+  }
+}
+
+/* ── Form column ─────────────────────────────────────────── */
+.xa-side {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  padding: 20px clamp(16px, 4vw, 56px);
+}
+.xa-form-wrap {
+  width: 100%;
+  max-width: 400px;
+  margin: auto;
+  padding-block: 32px;
+}
+.xa-title {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 3.2vw, 42px);
+  line-height: 1.08;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+}
+.xa-title em {
+  font-style: normal;
+  color: var(--brand-text);
+}
+.xa-sub {
+  margin-top: 10px;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+/* Entrance: each block rises in turn (--i), the title word by word (--w). */
+.xa-in {
+  animation: xa-rise 700ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--i, 0) * 70ms + 80ms);
+}
+.xa-word {
+  display: inline-block;
+  animation: xa-word 800ms var(--ease-out-expo) both;
+  animation-delay: calc(var(--w, 0) * 55ms);
+}
+@keyframes xa-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(4px);
+  }
+}
+@keyframes xa-word {
+  from {
+    opacity: 0;
+    transform: translateY(0.45em) rotate(2deg);
+    filter: blur(6px);
+  }
+}
+
+/* Sign in / Create account switch with a sliding thumb. */
+.xa-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--background-secondary);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+}
+.xa-tabs__thumb {
+  position: absolute;
+  inset-block: 4px;
+  inset-inline-start: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background: var(--surface-raised);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  transition: transform 450ms var(--ease-spring);
+}
+.xa-tabs[data-mode='register'] .xa-tabs__thumb {
+  transform: translateX(100%);
+}
+[dir='rtl'] .xa-tabs[data-mode='register'] .xa-tabs__thumb {
+  transform: translateX(-100%);
+}
+.xa-tabs button {
+  position: relative;
+  height: 38px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: color 200ms ease;
+}
+.xa-tabs button[aria-selected='true'] {
+  color: var(--text-primary);
+}
+
+/* Fields */
+.xa-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.xa-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 50px;
+  border-radius: 14px;
+  background: var(--background-secondary);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  transition:
+    box-shadow 200ms ease,
+    background-color 200ms ease;
+}
+.xa-field:hover {
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+}
+.xa-field:focus-within {
+  background: var(--background-primary);
+  box-shadow:
+    inset 0 0 0 1.5px var(--brand-primary),
+    0 0 0 4px rgb(215 254 3 / 14%);
+}
+.xa-field[data-invalid] {
+  box-shadow: inset 0 0 0 1.5px var(--negative);
+}
+.xa-field > svg:first-child {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-inline: 16px 0;
+  color: var(--text-muted);
+  transition: color 200ms ease;
+}
+.xa-field:focus-within > svg:first-child {
+  color: var(--text-primary);
+}
+.xa-field input,
+.xa-field select {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding-inline: 12px 16px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.xa-field input::placeholder {
+  color: var(--text-muted);
+}
+.xa-field__end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-end: 8px;
+}
+.xa-eye {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  color: var(--text-muted);
+}
+.xa-eye:hover {
+  color: var(--text-primary);
+  background: var(--surface-raised);
+}
+.xa-ok {
+  color: var(--positive);
+  animation: xa-pop 400ms var(--ease-spring) both;
+}
+@keyframes xa-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* Hints under a field slide open. */
+.xa-hint {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  animation: xa-rise 350ms var(--ease-out-expo) both;
+}
+.xa-hint button {
+  font-weight: 600;
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.xa-hint--warn {
+  color: var(--warning);
+}
+
+/* Password strength: four segments that fill in. */
+.xa-meter {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  margin-top: 10px;
+}
+.xa-meter span {
+  height: 4px;
+  border-radius: 99px;
+  background: var(--surface-raised);
+  transition: background-color 300ms ease;
+}
+
+/* Toggle switch */
+.xa-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 36px;
+  height: 22px;
+  border-radius: 99px;
+  background: var(--surface-raised);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  transition: background-color 250ms ease;
+}
+.xa-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 99px;
+  background: var(--text-secondary);
+  transition:
+    transform 350ms var(--ease-spring),
+    background-color 250ms ease;
+}
+input:checked + .xa-switch {
+  background: var(--brand-primary);
+}
+input:checked + .xa-switch::after {
+  transform: translateX(14px);
+  background: var(--brand-primary-contrast);
+}
+[dir='rtl'] input:checked + .xa-switch::after {
+  transform: translateX(-14px);
+}
+input:focus-visible + .xa-switch {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Buttons */
+.xa-submit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--brand-primary);
+  color: var(--brand-primary-contrast);
+  font-size: 15px;
+  font-weight: 700;
+  transition:
+    box-shadow 300ms ease,
+    transform 250ms var(--ease-spring),
+    opacity 200ms ease;
+}
+.xa-submit:hover:not(:disabled) {
+  box-shadow: 0 10px 40px -8px rgb(215 254 3 / 55%);
+}
+.xa-submit:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.xa-submit:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.xa-submit svg {
+  transition: transform 300ms var(--ease-spring);
+}
+.xa-submit:hover:not(:disabled) svg {
+  transform: translateX(4px);
+}
+/* A light sweep across the button while it works. */
+.xa-submit[data-busy]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 55%) 50%, transparent 70%);
+  animation: xa-sweep 1.1s linear infinite;
+}
+@keyframes xa-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.xa-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 50px;
+  border-radius: 999px;
+  background: var(--background-secondary);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  transition: box-shadow 200ms ease;
+}
+.xa-ghost:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1.5px var(--text-primary);
+}
+.xa-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.xa-or::before,
+.xa-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border-default);
+}
+.xa-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgb(var(--negative-rgb) / 10%);
+  color: var(--negative);
+  font-size: 13px;
+  animation: xa-shake 450ms ease both;
+}
+@keyframes xa-shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+/* One-time code: one real input drawn as six boxes. */
+.xa-otp {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+.xa-otp input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 16px;
+}
+.xa-otp__box {
+  display: grid;
+  place-items: center;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--background-secondary);
+  box-shadow: inset 0 0 0 1px var(--border-default);
+  font-family: var(--font-display);
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+  transition: box-shadow 200ms ease;
+}
+.xa-otp__box[data-active] {
+  box-shadow:
+    inset 0 0 0 1.5px var(--brand-primary),
+    0 0 0 4px rgb(215 254 3 / 14%);
+}
+.xa-otp__box[data-active]:empty::after {
+  content: '';
+  width: 2px;
+  height: 24px;
+  background: var(--text-primary);
+  animation: xa-caret 1s steps(1) infinite;
+}
+@keyframes xa-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* ── Brand stage ─────────────────────────────────────────── */
+.xa-stage {
+  position: relative;
+  display: none;
+  overflow: hidden;
+  border-radius: 28px;
+  background: #050505;
+  color: #fff;
+  isolation: isolate;
+}
+@media (min-width: 1024px) {
+  .xa-stage {
+    display: block;
+  }
+}
+.xa-stage__light {
+  position: absolute;
+  inset: -20%;
+  z-index: -2;
+}
+.xa-blob {
+  position: absolute;
+  border-radius: 50%;
+  mix-blend-mode: screen;
+  will-change: transform;
+}
+.xa-blob--a {
+  left: 30%;
+  top: 10%;
+  width: 70%;
+  height: 70%;
+  background: radial-gradient(closest-side, rgb(215 254 3 / 75%), rgb(215 254 3 / 0%));
+  animation: xa-drift-a 18s ease-in-out infinite alternate;
+}
+.xa-blob--b {
+  left: -10%;
+  top: 45%;
+  width: 75%;
+  height: 75%;
+  background: radial-gradient(closest-side, rgb(131 175 59 / 80%), rgb(131 175 59 / 0%));
+  animation: xa-drift-b 22s ease-in-out infinite alternate;
+}
+.xa-blob--c {
+  left: 45%;
+  top: 55%;
+  width: 55%;
+  height: 55%;
+  background: radial-gradient(closest-side, rgb(240 255 200 / 55%), rgb(240 255 200 / 0%));
+  animation: xa-drift-c 16s ease-in-out infinite alternate;
+}
+@keyframes xa-drift-a {
+  to {
+    transform: translate(-18%, 22%) scale(1.15);
+  }
+}
+@keyframes xa-drift-b {
+  to {
+    transform: translate(22%, -26%) scale(0.9);
+  }
+}
+@keyframes xa-drift-c {
+  to {
+    transform: translate(-30%, -20%) scale(1.25);
+  }
+}
+.xa-stage__grid {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 6%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 6%) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at 50% 50%, #000 20%, transparent 75%);
+}
+.xa-stage__lane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+  mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent);
+}
+.xa-track {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: min(330px, 62%);
+  padding-top: 18px;
+  will-change: transform;
+}
+
+/* A card: frosted by default, solid white as it reaches the middle (--f). */
+.xa-card {
+  --f: 0;
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 26px;
+  background: rgb(255 255 255 / 9%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 16%);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  transform: scale(calc(0.93 + var(--f) * 0.07));
+  color: color-mix(in srgb, #0c0d08 calc(var(--f) * 100%), rgb(255 255 255 / 72%));
+}
+.xa-card__solid {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  opacity: var(--f);
+  box-shadow: 0 30px 60px -20px rgb(0 0 0 / 60%);
+}
+.xa-card__body {
+  position: relative;
+  padding: 22px;
+  opacity: calc(0.55 + var(--f) * 0.45);
+}
+.xa-k {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.6;
+}
+.xa-v {
+  font-family: var(--font-display);
+  font-size: 38px;
+  line-height: 1.1;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.xa-note {
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.6;
+}
+.xa-p {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.65;
+}
+.xa-quote {
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.18;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.xa-pill {
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: rgb(34 208 128 / 18%);
+  color: color-mix(in srgb, #0d8a50 calc(var(--f) * 100%), #4ade80);
+  font-size: 11px;
+  font-weight: 700;
+}
+.xa-chip {
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: color-mix(in srgb, #f1f1ee calc(var(--f) * 100%), rgb(255 255 255 / 12%));
+  font-size: 11px;
+  font-weight: 600;
+}
+.xa-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: #d7fe03;
+  color: #121212;
+}
+.xa-line {
+  stroke: color-mix(in srgb, #121212 calc(var(--f) * 100%), #d7fe03);
+}
+.xa-dot {
+  fill: #d7fe03;
+  stroke: #121212;
+  stroke-width: 2;
+}
+.xa-bar {
+  flex: 1;
+  border-radius: 6px;
+  background: color-mix(in srgb, #121212 calc(var(--f) * 100%), rgb(255 255 255 / 40%));
+}
+.xa-bar:last-child {
+  background: #d7fe03;
+}
+.xa-block {
+  border-radius: 14px;
+}
+.xa-block--lime {
+  background: #d7fe03;
+}
+.xa-block--white {
+  background: color-mix(in srgb, #ecece6 calc(var(--f) * 100%), rgb(255 255 255 / 30%));
+}
+.xa-block--grey {
+  background: color-mix(in srgb, #121212 calc(var(--f) * 100%), rgb(255 255 255 / 14%));
+}
+.xa-legend {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 8px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+/* Copy that sits over the stage. */
+.xa-stage__top {
+  position: absolute;
+  inset-inline: 24px;
+  top: 22px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.xa-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 99px;
+  background: rgb(0 0 0 / 45%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-size: 12px;
+  font-weight: 600;
+}
+.xa-live i {
+  width: 7px;
+  height: 7px;
+  border-radius: 99px;
+  background: #d7fe03;
+  box-shadow: 0 0 0 0 rgb(215 254 3 / 70%);
+  animation: xa-ping 1.8s ease-out infinite;
+}
+@keyframes xa-ping {
+  to {
+    box-shadow: 0 0 0 10px rgb(215 254 3 / 0%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xa-in,
+  .xa-word,
+  .xa-hint,
+  .xa-ok,
+  .xa-error,
+  .xa-blob,
+  .xa-live i,
+  .xa-submit[data-busy]::after {
+    animation: none !important;
+  }
+  .xa-tabs__thumb,
+  .xa-switch::after {
+    transition: none;
+  }
+}

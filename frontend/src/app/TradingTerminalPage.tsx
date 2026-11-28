@@ -69,7 +69,11 @@ export function TradingTerminalPage() {
       </a>
       <TerminalHeader onOpenCommandPalette={() => setPaletteOpen(true)} />
 
-      <main id="terminal-main" aria-label="Trading terminal" className="min-h-0 flex-1">
+      <main
+        id="terminal-main"
+        aria-label="Trading terminal"
+        className="min-h-0 flex-1 px-1.5 pb-1.5"
+      >
         {isMobile ? (
           <MobileTerminal tab={mobileTab} onTabChange={setMobileTab} />
         ) : (

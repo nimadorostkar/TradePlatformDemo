@@ -117,7 +117,10 @@ describe('after signing in', () => {
     await signInWithPassword(user);
     await user.click(await screen.findByRole('button', { name: tab }));
     await user.type(screen.getByLabelText(label), code);
-    await user.click(screen.getByRole('button', { name: 'Confirm' }));
+    // A full 6-digit authenticator code submits itself; a recovery code
+    // waits for Confirm.
+    const confirm = screen.queryByRole('button', { name: 'Confirm' });
+    if (confirm) await user.click(confirm);
     expect(await screen.findByText(/taking you back/i)).toBeInTheDocument();
     expect(auth.completeMfa).toHaveBeenCalledWith(challenge, expect.objectContaining({ code }));
     expect(leaveForReturnUrl).toHaveBeenCalledTimes(1);

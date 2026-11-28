@@ -1,6 +1,20 @@
 import { useCallback, useState, type FormEvent, type ReactNode } from 'react';
-import { KeyRound } from 'lucide-react';
-import { Button, Field, Input } from '@/components/ui/primitives';
+import {
+  ArrowBigUp,
+  ArrowLeft,
+  ArrowRight,
+  CircleAlert,
+  CircleCheck,
+  Eye,
+  EyeOff,
+  Fingerprint,
+  KeyRound,
+  Lock,
+  Mail,
+  ShieldCheck,
+  Sparkles,
+  User,
+} from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { BrandedLoader } from '@/components/ui/BrandedLoader';
 import { cn } from '@/components/ui/cn';
@@ -13,6 +27,8 @@ import { getPasskey, PasskeyCancelled, passkeysSupported } from '@/integrations/
 import { COUNTRIES } from './countries';
 import { forgetSignupRequest, leaveForReturnUrl, signupRequested } from './arrival';
 import { forgetSignedOut } from './sign-out';
+import { AuthStage } from './AuthStage';
+import './auth.css';
 
 /**
  * Sign-in.
@@ -51,8 +67,10 @@ export function SignInScreen({ notice }: { notice?: ReactNode } = {}) {
   // Off by default (MED-02): a 30-day session is an opt-in, not a surprise.
   const [remember, setRemember] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [logoFailed, setLogoFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailTouched, setEmailTouched] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
   // Set when the password was right and the account asks for a second step.
   const [challenge, setChallenge] = useState<MfaChallenge | null>(null);
   // Signed in, and on the way to the address the visitor came from.
@@ -175,58 +193,105 @@ export function SignInScreen({ notice }: { notice?: ReactNode } = {}) {
     );
   }
 
-  return (
-    <div className="flex h-full items-center justify-center bg-[var(--background-primary)] p-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          {/* The full logo. It already spells the platform name, so the
-              heading is only shown when the asset could not load. */}
-          <BrandLogo
-            variant="full"
-            className="mx-auto mb-3 h-11 w-auto"
-            onFail={() => setLogoFailed(true)}
-          />
-          <h1 className={cn('text-lg font-semibold', !logoFailed && 'sr-only')}>
-            {brand.platformName}
-          </h1>
-          <p className="mt-1 text-xs text-text-muted">
-            {mode === 'register'
-              ? `Create your ${brand.brokerName} demo account`
-              : `Sign in with your ${brand.brokerName} account`}
-          </p>
-        </div>
+  const trimmed = email.trim();
+  const emailValid = EMAIL_RE.test(trimmed);
+  const suggestion = emailValid ? suggestEmail(trimmed) : null;
+  const strength = passwordStrength(password);
+  const registering = mode === 'register';
 
-        {notice && (
-          <div
-            role="status"
-            className="mb-3 rounded-lg border border-[var(--border-default)] bg-[var(--background-secondary)] px-4 py-2.5 text-center text-sm text-text-primary"
+  return (
+    <AuthShell>
+      <div className="xa-in" style={{ ['--i' as string]: 0 }}>
+        <h1 className="xa-title" key={mode}>
+          <Words
+            text={registering ? 'Open your free demo account' : 'Welcome back to the markets'}
+            accent={registering ? 'free demo' : 'markets'}
+          />
+        </h1>
+        <p className="xa-sub">
+          {registering
+            ? `Practise with virtual funds on ${brand.brokerName}. No card needed.`
+            : `Sign in with your ${brand.brokerName} account to continue.`}
+        </p>
+      </div>
+
+      <div
+        role="tablist"
+        aria-label="Sign in or create an account"
+        data-mode={mode}
+        className="xa-tabs xa-in mt-7"
+        style={{ ['--i' as string]: 1 }}
+      >
+        <span className="xa-tabs__thumb" aria-hidden />
+        {(['sign-in', 'register'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => {
+              setMode(m);
+              setError(null);
+            }}
           >
-            {notice}
+            {m === 'sign-in' ? 'Log in' : 'Create account'}
+          </button>
+        ))}
+      </div>
+
+      {notice && (
+        <div
+          role="status"
+          className="xa-in mt-4 rounded-[14px] bg-[var(--background-secondary)] px-4 py-3 text-sm text-text-primary"
+        >
+          {notice}
+        </div>
+      )}
+
+      <form onSubmit={onSubmit} noValidate className="mt-6 space-y-4">
+        {!registering && passkeysSupported() && (
+          <div className="xa-in space-y-4" style={{ ['--i' as string]: 2 }}>
+            <button
+              type="button"
+              className="xa-ghost"
+              disabled={submitting}
+              onClick={() => void onPasskey()}
+            >
+              <Fingerprint className="h-[18px] w-[18px]" aria-hidden />
+              Sign in with a passkey
+            </button>
+            <div className="xa-or">or with email</div>
           </div>
         )}
 
-        <form
-          onSubmit={onSubmit}
-          className="space-y-3 rounded-lg border border-[var(--border-default)] bg-[var(--background-secondary)] p-4"
-        >
-          {mode === 'register' && (
-            <Field label="Name" htmlFor="signin-name">
-              <Input
+        {registering && (
+          <div className="xa-in" style={{ ['--i' as string]: 2 }}>
+            <label className="xa-label" htmlFor="signin-name">
+              Name
+            </label>
+            <div className="xa-field">
+              <User aria-hidden />
+              <input
                 id="signin-name"
                 type="text"
                 autoComplete="name"
                 maxLength={80}
+                placeholder="Your full name"
                 value={name}
                 onChange={(event) => setName(event.target.value)}
-                className="h-9 text-sm max-lg:h-11"
               />
-            </Field>
-          )}
+            </div>
+          </div>
+        )}
 
-          {mode === 'register' && (
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Phone (optional)" htmlFor="signin-phone">
-                <Input
+        {registering && (
+          <div className="xa-in grid grid-cols-2 gap-3" style={{ ['--i' as string]: 3 }}>
+            <div>
+              <label className="xa-label" htmlFor="signin-phone">
+                Phone (optional)
+              </label>
+              <div className="xa-field">
+                <input
                   id="signin-phone"
                   type="tel"
                   autoComplete="tel"
@@ -235,16 +300,19 @@ export function SignInScreen({ notice }: { notice?: ReactNode } = {}) {
                   placeholder="+44 20 7946 0958"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
-                  className="h-9 text-sm max-lg:h-11"
                 />
-              </Field>
-              <Field label="Country (optional)" htmlFor="signin-country">
+              </div>
+            </div>
+            <div>
+              <label className="xa-label" htmlFor="signin-country">
+                Country (optional)
+              </label>
+              <div className="xa-field">
                 <select
                   id="signin-country"
                   autoComplete="country"
                   value={country}
                   onChange={(event) => setCountry(event.target.value)}
-                  className="h-9 w-full rounded-md border border-[var(--border-default)] bg-[var(--background-primary)] px-2 text-sm text-text-primary max-lg:h-11"
                 >
                   <option value="">—</option>
                   {COUNTRIES.map((c) => (
@@ -253,123 +321,175 @@ export function SignInScreen({ notice }: { notice?: ReactNode } = {}) {
                     </option>
                   ))}
                 </select>
-              </Field>
+              </div>
             </div>
-          )}
+          </div>
+        )}
 
-          <Field label="Email" htmlFor="signin-email">
-            <Input
+        <div className="xa-in" style={{ ['--i' as string]: 4 }}>
+          <label className="xa-label" htmlFor="signin-email">
+            Email
+          </label>
+          <div
+            className="xa-field"
+            data-invalid={emailTouched && trimmed !== '' && !emailValid ? '' : undefined}
+          >
+            <Mail aria-hidden />
+            <input
               id="signin-email"
               type="email"
               autoComplete="username"
+              inputMode="email"
               required
+              placeholder="you@example.com"
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="h-9 text-sm max-lg:h-11"
+              onBlur={() => setEmailTouched(true)}
+              aria-invalid={emailTouched && trimmed !== '' && !emailValid}
+              aria-describedby="signin-email-hint"
             />
-          </Field>
+            {emailValid && (
+              <span className="xa-field__end">
+                <CircleCheck className="xa-ok h-[18px] w-[18px]" aria-label="Looks good" />
+              </span>
+            )}
+          </div>
+          <div id="signin-email-hint">
+            {suggestion && (
+              <p className="xa-hint">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden />
+                <span>
+                  Did you mean{' '}
+                  <button type="button" onClick={() => setEmail(suggestion)}>
+                    {suggestion}
+                  </button>
+                  ?
+                </span>
+              </p>
+            )}
+            {!suggestion && emailTouched && trimmed !== '' && !emailValid && (
+              <p className="xa-hint xa-hint--warn">That doesn’t look like an email address yet.</p>
+            )}
+          </div>
+        </div>
 
-          <Field
-            label="Password"
-            htmlFor="signin-password"
-            hint={mode === 'register' ? 'At least 8 characters.' : undefined}
-          >
-            <Input
+        <div className="xa-in" style={{ ['--i' as string]: 5 }}>
+          <div className="flex items-baseline justify-between">
+            <label className="xa-label" htmlFor="signin-password">
+              Password
+            </label>
+            {!registering && brand.forgotPasswordUrl && (
+              <a
+                href={brand.forgotPasswordUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mb-1.5 text-xs font-semibold text-text-secondary hover:text-text-primary"
+              >
+                Forgot password?
+              </a>
+            )}
+          </div>
+          <div className="xa-field">
+            <Lock aria-hidden />
+            <input
               id="signin-password"
-              type="password"
-              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+              type={showPassword ? 'text' : 'password'}
+              autoComplete={registering ? 'new-password' : 'current-password'}
               required
-              minLength={mode === 'register' ? 8 : undefined}
+              minLength={registering ? 8 : undefined}
+              placeholder={registering ? 'At least 8 characters' : 'Your password'}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="h-9 text-sm max-lg:h-11"
+              onKeyDown={(event) => setCapsLock(event.getModifierState('CapsLock'))}
+              onKeyUp={(event) => setCapsLock(event.getModifierState('CapsLock'))}
+              onBlur={() => setCapsLock(false)}
             />
-          </Field>
-
-          <label className="flex items-center gap-2 text-xs text-text-secondary">
-            <input
-              type="checkbox"
-              checked={remember}
-              onChange={(event) => setRemember(event.target.checked)}
-              className="h-4 w-4"
-            />
-            Keep me signed in for 30 days
-          </label>
-
-          {error && (
-            <p role="alert" className="text-xs text-[var(--negative)]">
-              {error}
+            <span className="xa-field__end">
+              <button
+                type="button"
+                className="xa-eye"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+                onClick={() => setShowPassword((v) => !v)}
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </span>
+          </div>
+          {capsLock && (
+            <p className="xa-hint xa-hint--warn">
+              <ArrowBigUp className="h-3.5 w-3.5" aria-hidden />
+              Caps Lock is on.
             </p>
           )}
-
-          <Button
-            type="submit"
-            variant="primary"
-            size="lg"
-            loading={submitting}
-            className="w-full"
-            disabled={email.trim() === '' || password === ''}
-          >
-            {mode === 'register' ? 'Create demo account' : 'Sign in'}
-          </Button>
-
-          {mode === 'sign-in' && passkeysSupported() && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="lg"
-              className="w-full"
-              disabled={submitting}
-              onClick={() => void onPasskey()}
-            >
-              <KeyRound className="me-2 h-4 w-4" aria-hidden />
-              Sign in with a passkey
-            </Button>
+          {registering && password !== '' && (
+            <>
+              <div className="xa-meter" aria-hidden>
+                {[0, 1, 2, 3].map((i) => (
+                  <span
+                    key={i}
+                    style={i < strength.score ? { background: strength.color } : undefined}
+                  />
+                ))}
+              </div>
+              <p className="mt-1.5 text-xs text-text-muted">
+                <span className="font-semibold" style={{ color: strength.color }}>
+                  {strength.label}
+                </span>
+                {strength.tip && ` · ${strength.tip}`}
+              </p>
+            </>
           )}
+        </div>
 
-          {/* Registration is self-service against the CRM's user store: a new
-              user gets one funded demo account and is signed in with it. */}
+        <label
+          className="xa-in flex cursor-pointer items-center gap-3 text-sm text-text-secondary"
+          style={{ ['--i' as string]: 6 }}
+        >
+          <input
+            type="checkbox"
+            className="peer sr-only"
+            checked={remember}
+            onChange={(event) => setRemember(event.target.checked)}
+          />
+          <span className="xa-switch" aria-hidden />
+          Keep me signed in for 30 days
+        </label>
+
+        {error && (
+          <p role="alert" className="xa-error" key={error}>
+            <CircleAlert className="mt-px h-4 w-4 shrink-0" aria-hidden />
+            {error}
+          </p>
+        )}
+
+        <div className="xa-in pt-1" style={{ ['--i' as string]: 7 }}>
           <button
-            type="button"
-            onClick={() => {
-              setMode(mode === 'register' ? 'sign-in' : 'register');
-              setError(null);
-            }}
-            className="block w-full text-center text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+            type="submit"
+            className="xa-submit"
+            data-busy={submitting ? '' : undefined}
+            aria-busy={submitting}
+            disabled={submitting || trimmed === '' || password === ''}
           >
-            {mode === 'register'
-              ? 'Already have an account? Sign in'
-              : 'New here? Create a demo account'}
+            {registering ? 'Create demo account' : 'Sign in'}
+            <ArrowRight className="h-[18px] w-[18px]" aria-hidden />
           </button>
-
-          {/* HGH-01: a login form with no links is a dead end — a client who
-              has forgotten their password had no route except a support
-              ticket. The reset lives in the CRM, same as the credentials. */}
-          {brand.forgotPasswordUrl && (
-            <a
-              href={brand.forgotPasswordUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="block text-center text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
-            >
-              Forgot password?
-            </a>
-          )}
-        </form>
+        </div>
 
         {(brand.signUpUrl || brand.supportUrl) && (
           <nav
             aria-label="Account help"
-            className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1"
+            className="xa-in flex flex-wrap justify-center gap-x-5 gap-y-1 pt-1"
+            style={{ ['--i' as string]: 8 }}
           >
             {brand.signUpUrl && (
               <a
                 href={brand.signUpUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+                className="text-xs font-semibold text-text-secondary hover:text-text-primary"
               >
-                Open an account
+                Open a live account
               </a>
             )}
             {brand.supportUrl && (
@@ -377,16 +497,37 @@ export function SignInScreen({ notice }: { notice?: ReactNode } = {}) {
                 href={brand.supportUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+                className="text-xs font-semibold text-text-secondary hover:text-text-primary"
               >
                 Contact support
               </a>
             )}
           </nav>
         )}
+      </form>
+    </AuthShell>
+  );
+}
 
+/**
+ * The page frame every sign-in step shares: logo and legal links around the
+ * form on one side, the moving brand stage on the other.
+ */
+function AuthShell({ children }: { children: ReactNode }) {
+  const brand = useBrand();
+  return (
+    <div className="xa">
+      <div className="xa-side">
+        <header className="xa-in flex items-center justify-between">
+          <BrandLogo variant="full" className="h-8 w-auto" />
+          <span className="inline-flex items-center gap-1.5 text-xs text-text-muted">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden />
+            Encrypted connection
+          </span>
+        </header>
+        <main className="xa-form-wrap">{children}</main>
         {brand.legalLinks.length > 0 && (
-          <nav className="mt-4 flex flex-wrap justify-center gap-3">
+          <footer className="flex flex-wrap justify-center gap-4">
             {brand.legalLinks.map((link) => (
               <a
                 key={link.href}
@@ -398,11 +539,114 @@ export function SignInScreen({ notice }: { notice?: ReactNode } = {}) {
                 {link.label}
               </a>
             ))}
-          </nav>
+          </footer>
         )}
       </div>
+      <AuthStage>
+        <div className="xa-stage__top justify-end">
+          <span className="xa-live">
+            <i />
+            Markets live
+          </span>
+        </div>
+      </AuthStage>
     </div>
   );
+}
+
+/** A heading that arrives word by word; `accent` words take the brand colour. */
+function Words({ text, accent }: { text: string; accent?: string }) {
+  const marked = new Set(accent?.split(' ') ?? []);
+  return (
+    <>
+      {text.split(' ').map((word, i) => (
+        <span key={i}>
+          <span className="xa-word" style={{ ['--w' as string]: i }}>
+            {marked.has(word) ? <em>{word}</em> : word}
+          </span>{' '}
+        </span>
+      ))}
+    </>
+  );
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+const COMMON_DOMAINS = [
+  'gmail.com',
+  'yahoo.com',
+  'hotmail.com',
+  'outlook.com',
+  'icloud.com',
+  'live.com',
+  'proton.me',
+  'protonmail.com',
+  'aol.com',
+  'mail.com',
+];
+
+/**
+ * "robin@gmial.com" → "robin@gmail.com": a typo in a well-known domain is a
+ * sign-in that fails for a reason the trader cannot see. Only close misses
+ * (edit distance 1–2) of the common providers are suggested.
+ */
+function suggestEmail(email: string): string | null {
+  const at = email.lastIndexOf('@');
+  const domain = email.slice(at + 1).toLowerCase();
+  if (COMMON_DOMAINS.includes(domain)) return null;
+  let best: string | null = null;
+  let bestDistance = 3;
+  for (const candidate of COMMON_DOMAINS) {
+    const d = editDistance(domain, candidate);
+    if (d < bestDistance) {
+      best = candidate;
+      bestDistance = d;
+    }
+  }
+  return best ? `${email.slice(0, at)}@${best}` : null;
+}
+
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0]!;
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = row[j]!;
+      row[j] = Math.min(row[j]! + 1, row[j - 1]! + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return row[b.length]!;
+}
+
+function passwordStrength(pw: string): {
+  score: number;
+  label: string;
+  color: string;
+  tip: string | null;
+} {
+  let score = 0;
+  if (pw.length >= 8) score++;
+  if (pw.length >= 12) score++;
+  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
+  if (/\d/.test(pw) && /[^A-Za-z0-9]/.test(pw)) score++;
+  if (pw.length < 8) score = Math.min(score, 1);
+  const levels = [
+    { label: 'Too short', color: 'var(--negative)' },
+    { label: 'Weak', color: 'var(--negative)' },
+    { label: 'Fair', color: 'var(--warning)' },
+    { label: 'Good', color: 'var(--brand-text)' },
+    { label: 'Strong', color: 'var(--positive)' },
+  ];
+  const level = levels[pw.length < 8 ? 0 : Math.max(1, score)]!;
+  const tip =
+    pw.length < 8
+      ? `${8 - pw.length} more character${8 - pw.length === 1 ? '' : 's'}`
+      : score < 3
+        ? 'mix upper and lower case, numbers and a symbol'
+        : null;
+  return { score: Math.max(1, score), ...level, tip };
 }
 
 const METHOD_LABEL: Record<SecondFactor, string> = {
@@ -456,14 +700,17 @@ function SecondStep({
     }
   };
 
-  const submitCode = (event: FormEvent) => {
-    event.preventDefault();
+  const confirmCode = (value: string) =>
     void run(() =>
       services.auth.completeMfa(challenge, {
         method: method === 'recovery' ? 'recovery' : 'totp',
-        code: code.trim(),
+        code: value.trim(),
       }),
     );
+
+  const submitCode = (event: FormEvent) => {
+    event.preventDefault();
+    confirmCode(code);
   };
 
   const usePasskey = () =>
@@ -474,113 +721,173 @@ function SecondStep({
     });
 
   return (
-    <div className="flex h-full items-center justify-center bg-[var(--background-primary)] p-4">
-      <div className="w-full max-w-sm">
-        <div className="mb-6 text-center">
-          <BrandLogo variant="full" className="mx-auto mb-3 h-11 w-auto" />
-          <h1 className="text-lg font-semibold">Confirm it is you</h1>
-          <p className="mt-1 text-xs text-text-muted">
-            Your {brand.brokerName} account has two-step verification turned on.
-          </p>
-        </div>
-        <form
-          onSubmit={submitCode}
-          className="space-y-3 rounded-lg border border-[var(--border-default)] bg-[var(--background-secondary)] p-4"
-        >
-          {methods.length > 1 && (
-            <div role="group" aria-label="How to confirm" className="flex flex-wrap gap-1">
-              {methods.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  aria-pressed={m === method}
-                  onClick={() => {
-                    setMethod(m);
-                    setCode('');
-                    setError(null);
-                  }}
-                  className={cn(
-                    'rounded px-2.5 py-1.5 text-xs',
-                    m === method
-                      ? 'bg-[var(--surface-raised)] font-medium text-text-primary'
-                      : 'text-text-secondary hover:text-text-primary',
-                  )}
-                >
-                  {METHOD_LABEL[m]}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {method === 'passkey' ? (
-            <>
-              <p className="text-sm text-text-secondary">
-                Use the passkey saved on this device, your phone or your security key.
-              </p>
-              <Button
-                type="button"
-                variant="primary"
-                size="lg"
-                className="w-full"
-                loading={busy}
-                onClick={usePasskey}
-              >
-                <KeyRound className="me-2 h-4 w-4" aria-hidden />
-                Use my passkey
-              </Button>
-            </>
-          ) : (
-            <>
-              <Field
-                label={method === 'totp' ? 'Code from your authenticator app' : 'Recovery code'}
-                htmlFor="mfa-code"
-                hint={
-                  method === 'totp'
-                    ? 'The 6-digit code your app shows now.'
-                    : 'One of the codes you saved when you turned on two-step verification. Each works once.'
-                }
-              >
-                <Input
-                  id="mfa-code"
-                  autoFocus
-                  autoComplete="one-time-code"
-                  inputMode={method === 'totp' ? 'numeric' : 'text'}
-                  pattern={method === 'totp' ? '[0-9 ]{6,7}' : undefined}
-                  maxLength={method === 'totp' ? 7 : 12}
-                  required
-                  value={code}
-                  onChange={(event) => setCode(event.target.value)}
-                  className="h-9 text-center font-mono text-base tracking-widest max-lg:h-11"
-                />
-              </Field>
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                loading={busy}
-                className="w-full"
-                disabled={code.trim() === ''}
-              >
-                Confirm
-              </Button>
-            </>
-          )}
-
-          {error && (
-            <p role="alert" className="text-xs text-[var(--negative)]">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="button"
-            onClick={onBack}
-            className="block w-full text-center text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
-          >
-            Back to sign-in
-          </button>
-        </form>
+    <AuthShell>
+      <div className="xa-in">
+        <span className="mb-5 grid h-12 w-12 place-items-center rounded-[16px] bg-[var(--brand-primary)] text-[var(--brand-primary-contrast)]">
+          <ShieldCheck className="h-6 w-6" aria-hidden />
+        </span>
+        <h1 className="xa-title">
+          <Words text="Confirm it’s you" accent="you" />
+        </h1>
+        <p className="xa-sub">
+          Your {brand.brokerName} account has two-step verification turned on.
+        </p>
       </div>
+      <form onSubmit={submitCode} className="mt-7 space-y-5">
+        {methods.length > 1 && (
+          <div
+            role="group"
+            aria-label="How to confirm"
+            className="xa-in flex flex-wrap gap-1.5"
+            style={{ ['--i' as string]: 1 }}
+          >
+            {methods.map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={m === method}
+                onClick={() => {
+                  setMethod(m);
+                  setCode('');
+                  setError(null);
+                }}
+                className={cn(
+                  'h-9 rounded-full px-4 text-xs font-semibold transition-colors',
+                  m === method
+                    ? 'bg-[var(--text-primary)] text-[var(--background-primary)]'
+                    : 'bg-[var(--background-secondary)] text-text-secondary hover:text-text-primary',
+                )}
+              >
+                {METHOD_LABEL[m]}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {method === 'passkey' ? (
+          <div className="xa-in space-y-4" style={{ ['--i' as string]: 2 }}>
+            <p className="text-sm text-text-secondary">
+              Use the passkey saved on this device, your phone or your security key.
+            </p>
+            <button
+              type="button"
+              className="xa-submit"
+              data-busy={busy ? '' : undefined}
+              disabled={busy}
+              onClick={usePasskey}
+            >
+              <KeyRound className="h-[18px] w-[18px]" aria-hidden />
+              Use my passkey
+            </button>
+          </div>
+        ) : (
+          <div className="xa-in space-y-5" style={{ ['--i' as string]: 2 }}>
+            <div>
+              <label className="xa-label" htmlFor="mfa-code">
+                {method === 'totp' ? 'Code from your authenticator app' : 'Recovery code'}
+              </label>
+              {method === 'totp' ? (
+                <OtpInput value={code} onChange={setCode} onComplete={confirmCode} />
+              ) : (
+                <div className="xa-field">
+                  <KeyRound aria-hidden />
+                  <input
+                    id="mfa-code"
+                    autoFocus
+                    autoComplete="one-time-code"
+                    maxLength={12}
+                    required
+                    placeholder="xxxx-xxxx"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value)}
+                    className="font-mono tracking-widest"
+                  />
+                </div>
+              )}
+              <p className="mt-2 text-xs text-text-muted">
+                {method === 'totp'
+                  ? 'The 6-digit code your app shows now. Pasting works too.'
+                  : 'One of the codes you saved when you turned on two-step verification. Each works once.'}
+              </p>
+            </div>
+            <button
+              type="submit"
+              className="xa-submit"
+              data-busy={busy ? '' : undefined}
+              aria-busy={busy}
+              disabled={busy || code.trim() === ''}
+            >
+              Confirm
+              <ArrowRight className="h-[18px] w-[18px]" aria-hidden />
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="xa-error" key={error}>
+            <CircleAlert className="mt-px h-4 w-4 shrink-0" aria-hidden />
+            {error}
+          </p>
+        )}
+
+        <button
+          type="button"
+          onClick={onBack}
+          className="mx-auto flex items-center gap-1.5 text-sm font-semibold text-text-secondary hover:text-text-primary"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden />
+          Back to sign-in
+        </button>
+      </form>
+    </AuthShell>
+  );
+}
+
+/**
+ * Six boxes for a 6-digit code, backed by ONE real input: typing, pasting,
+ * the phone's one-time-code autofill and screen readers all see a normal
+ * text field. A full code submits itself.
+ */
+function OtpInput({
+  value,
+  onChange,
+  onComplete,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  onComplete: (code: string) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const digits = value.replace(/\D/g, '').slice(0, 6);
+  return (
+    <div className="xa-otp">
+      {Array.from({ length: 6 }, (_, i) => (
+        <span
+          key={i}
+          className="xa-otp__box"
+          data-active={focused && i === Math.min(digits.length, 5) ? '' : undefined}
+          aria-hidden
+        >
+          {digits[i] ?? ''}
+        </span>
+      ))}
+      <input
+        id="mfa-code"
+        autoFocus
+        autoComplete="one-time-code"
+        inputMode="numeric"
+        pattern="[0-9 ]{6,7}"
+        maxLength={7}
+        required
+        value={value}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        onChange={(event) => {
+          const next = event.target.value.replace(/[^\d ]/g, '').slice(0, 7);
+          onChange(next);
+          if (next.replace(/\D/g, '').length === 6) onComplete(next);
+        }}
+      />
     </div>
   );
 }

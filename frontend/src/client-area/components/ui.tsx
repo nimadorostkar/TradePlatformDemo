@@ -28,15 +28,45 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t(title)}</h1>
+        <h1 className="font-display text-[34px] leading-[40px] text-text-primary sm:text-[44px] sm:leading-[48px]">
+          <RevealText text={t(title)} />
+        </h1>
         {description && (
-          <p className="mt-1 max-w-2xl text-sm text-text-secondary">{tNode(description)}</p>
+          <p
+            className="xf-rise mt-2 max-w-2xl text-[15px] text-text-secondary"
+            style={{ ['--i' as string]: 2 }}
+          >
+            {tNode(description)}
+          </p>
         )}
       </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
+      {actions && (
+        <div className="xf-rise flex items-center gap-2" style={{ ['--i' as string]: 3 }}>
+          {actions}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** A title that enters word by word (XFIV design system RevealText). */
+export function RevealText({ text }: { text: string }) {
+  const words = text.split(/(\s+)/);
+  let w = 0;
+  return (
+    <span aria-label={text}>
+      {words.map((part, i) =>
+        /^\s+$/.test(part) ? (
+          part
+        ) : (
+          <span key={i} aria-hidden className="xf-word" style={{ ['--w' as string]: w++ }}>
+            {part}
+          </span>
+        ),
+      )}
+    </span>
   );
 }
 
@@ -52,10 +82,7 @@ export function Card({
   /** For `as="form"`: the submit handler (it is what keeps the page from reloading). */
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
 }) {
-  const classes = cn(
-    'rounded-lg border border-[var(--border-default)] bg-[var(--background-secondary)]',
-    className,
-  );
+  const classes = cn('xf-card rounded-lg bg-[var(--background-secondary)]', className);
   if (Tag === 'form') {
     return (
       <form onSubmit={onSubmit} className={classes}>
@@ -63,20 +90,11 @@ export function Card({
       </form>
     );
   }
-  return (
-    <Tag
-      className={cn(
-        'rounded-lg border border-[var(--border-default)] bg-[var(--background-secondary)]',
-        className,
-      )}
-    >
-      {children}
-    </Tag>
-  );
+  return <Tag className={classes}>{children}</Tag>;
 }
 
 export function SectionTitle({ children }: { children: ReactNode }) {
-  return <h2 className="mb-3 text-lg font-semibold">{tNode(children)}</h2>;
+  return <h2 className="mb-4 font-display text-[22px] font-medium leading-7">{tNode(children)}</h2>;
 }
 
 export function Stat({
@@ -92,10 +110,10 @@ export function Stat({
 }) {
   return (
     <div>
-      <div className="text-xs text-text-secondary">{t(label)}</div>
+      <div className="text-[13px] font-medium text-text-secondary">{t(label)}</div>
       <div
         className={cn(
-          'mt-0.5 text-2xl font-semibold tabular-nums',
+          'mt-1 font-display text-[30px] font-medium leading-9 tabular-nums',
           tone === 'positive' && 'text-[var(--positive)]',
           tone === 'negative' && 'text-[var(--negative)]',
           tone === 'muted' && 'text-text-muted',
@@ -113,7 +131,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSel
     <select
       ref={ref}
       className={cn(
-        'h-9 w-full rounded border border-[var(--border-default)] bg-[var(--background-tertiary)] px-2 text-sm text-text-primary',
+        'xf-input h-9 w-full rounded border border-[var(--border-default)] bg-[var(--background-tertiary)] px-2 text-sm text-text-primary',
         'focus-visible:border-[var(--focus-ring)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)] disabled:opacity-50',
         className,
       )}
@@ -158,10 +176,10 @@ export function KindBadge({ kind }: { kind: 'real' | 'demo' }) {
   return (
     <span
       className={cn(
-        'rounded px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide',
+        'rounded-full px-2.5 py-0.5 text-2xs font-semibold',
         kind === 'demo'
-          ? 'bg-[rgba(var(--info-rgb),0.15)] text-[var(--info)]'
-          : 'bg-[rgba(var(--positive-rgb),0.15)] text-[var(--positive)]',
+          ? 'bg-[var(--surface-raised)] text-text-secondary'
+          : 'bg-[var(--brand-primary)] text-[var(--brand-primary-contrast)]',
       )}
     >
       {t(kind)}
@@ -173,7 +191,7 @@ export function Chip({ children, className }: { children: ReactNode; className?:
   return (
     <span
       className={cn(
-        'rounded bg-[var(--surface-raised)] px-2 py-0.5 text-xs font-medium text-text-secondary',
+        'rounded-full bg-[var(--surface-raised)] px-2.5 py-0.5 text-xs font-medium text-text-secondary',
         className,
       )}
     >
@@ -196,7 +214,7 @@ export function Notice({
     <div
       role={tone === 'error' ? 'alert' : 'status'}
       className={cn(
-        'flex items-start gap-2 rounded border px-3 py-2 text-sm',
+        'flex items-start gap-2 rounded-md border px-4 py-3 text-sm',
         tone === 'error' &&
           'border-[rgba(var(--negative-rgb),0.4)] bg-[var(--negative-wash)] text-[var(--negative)]',
         tone === 'success' &&
@@ -252,23 +270,13 @@ export function Segmented<T extends string>({
   label: string;
 }) {
   return (
-    <div
-      role="group"
-      aria-label={t(label)}
-      className="inline-flex rounded border border-[var(--border-default)] p-0.5"
-    >
+    <div role="group" aria-label={t(label)} className="xf-seg">
       {options.map((option) => (
         <button
           key={option.value}
           type="button"
           aria-pressed={option.value === value}
           onClick={() => onChange(option.value)}
-          className={cn(
-            'rounded px-3 py-1.5 text-sm transition-colors',
-            option.value === value
-              ? 'bg-[var(--surface-raised)] font-medium text-text-primary'
-              : 'text-text-secondary hover:text-text-primary',
-          )}
         >
           {t(option.label)}
         </button>

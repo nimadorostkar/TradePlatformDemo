@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  ArrowUpRight,
   ArrowDownToLine,
   ArrowUpFromLine,
   BarChart3,
@@ -8,10 +9,7 @@ import {
   BookOpen,
   CandlestickChart,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   CircleUser,
-  Clock,
   Copy,
   ExternalLink,
   FileText,
@@ -56,6 +54,7 @@ import {
 } from './router';
 import { StatusBanner } from './components/status';
 import { NotificationBell } from './components/NotificationBell';
+import { MetalDefs } from './components/AccountCard';
 import { formatMoney, totalBalance, useAccounts, useMe, useVerification } from './hooks';
 import { isRtl, setLanguage, t, useLocale, useTimeZone } from './i18n';
 import '@fontsource/vazirmatn/arabic-400.css';
@@ -63,6 +62,7 @@ import '@fontsource/vazirmatn/arabic-500.css';
 import '@fontsource/vazirmatn/arabic-600.css';
 import '@fontsource/vazirmatn/arabic-700.css';
 import './i18n/fonts.css';
+import './xfiv.css';
 
 /**
  * The client area: everything a trader manages outside the terminal —
@@ -172,12 +172,10 @@ const NAV: { title: string; icon: typeof Wallet; items: NavItem[] }[] = [
   {
     title: 'Help',
     icon: LifeBuoy,
-    items: [{ label: 'Support', to: 'support', icon: LifeBuoy }],
-  },
-  {
-    title: 'Learn',
-    icon: BookOpen,
-    items: [{ label: 'Education', to: 'education', icon: BookOpen }],
+    items: [
+      { label: 'Support', to: 'support', icon: LifeBuoy },
+      { label: 'Education', to: 'education', icon: BookOpen },
+    ],
   },
 ];
 
@@ -192,13 +190,6 @@ export function ClientAreaApp() {
   const locale = useLocale();
   const zone = useTimeZone();
   const [theme] = useClientAreaTheme();
-  const [collapsed, setCollapsed] = useState(() => {
-    try {
-      return localStorage.getItem('pa.sidebar') === 'collapsed';
-    } catch {
-      return false;
-    }
-  });
   const [drawerOpen, setDrawerOpen] = useState(false);
   // XFIV Trade's address the visitor came from, when going straight back
   // would be a loop (features/auth/arrival.ts).
@@ -271,23 +262,12 @@ export function ClientAreaApp() {
     setDrawerOpen(false);
   }, [route]);
 
-  const toggleCollapsed = () => {
-    setCollapsed((value) => {
-      try {
-        localStorage.setItem('pa.sidebar', value ? 'expanded' : 'collapsed');
-      } catch {
-        /* per-browser convenience only */
-      }
-      return !value;
-    });
-  };
-
   // Every text is looked up when it renders: a new language or time zone
   // renders the client area afresh.
   return (
     <div
       key={`${locale}:${zone ?? ''}`}
-      className="flex h-full min-h-0 flex-col bg-[var(--background-primary)] text-text-primary"
+      className="xf-ca flex h-full min-h-0 flex-col bg-[var(--background-primary)] text-text-primary"
     >
       <a
         href="#pa-main"
@@ -299,52 +279,48 @@ export function ClientAreaApp() {
       >
         {t('Skip to content')}
       </a>
-      <TopBar onMenu={() => setDrawerOpen(true)} />
-      <div className="flex min-h-0 flex-1">
-        <Sidebar
-          route={route}
-          collapsed={collapsed}
-          onToggleCollapsed={toggleCollapsed}
-          className="hidden lg:flex"
-        />
-        {drawerOpen && (
-          <div className="fixed inset-0 z-40 lg:hidden">
-            <button
-              type="button"
-              aria-label={t('Close menu')}
-              onClick={() => setDrawerOpen(false)}
-              className="absolute inset-0 bg-black/40"
-            />
-            <Sidebar
-              route={route}
-              collapsed={false}
-              onToggleCollapsed={() => setDrawerOpen(false)}
-              className="relative z-10 flex h-full w-72 shadow-[var(--shadow-panel)]"
-              closeIcon
-            />
-          </div>
-        )}
-        <main
-          ref={mainRef}
-          id="pa-main"
-          tabIndex={-1}
-          className="min-w-0 flex-1 overflow-y-auto focus:outline-none"
-        >
+      <main
+        ref={mainRef}
+        id="pa-main"
+        tabIndex={-1}
+        className="min-h-0 min-w-0 flex-1 overflow-y-auto focus:outline-none"
+      >
+        <TopBar route={route} onMenu={() => setDrawerOpen(true)} />
+        <div className="mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8">
           <StatusBanner serviceError={accounts.error} />
           {heldReturn && <ReturnNotice url={heldReturn} onClose={() => setHeldReturn(null)} />}
           <VerificationBanner />
-          <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-10 lg:py-8">
-            <Suspense fallback={<LoadingState label={t('Loading…')} />}>{pageFor(route)}</Suspense>
-          </div>
-        </main>
-      </div>
+        </div>
+        <div
+          key={route}
+          className="xf-page mx-auto w-full max-w-[1440px] px-3 pb-16 pt-6 sm:px-6 lg:px-8 lg:pt-8"
+        >
+          <Suspense fallback={<LoadingState label={t('Loading…')} />}>{pageFor(route)}</Suspense>
+        </div>
+      </main>
+      {drawerOpen && (
+        <div className="fixed inset-0 z-40 xl:hidden">
+          <button
+            type="button"
+            aria-label={t('Close menu')}
+            onClick={() => setDrawerOpen(false)}
+            className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
+          />
+          <Sidebar
+            route={route}
+            onClose={() => setDrawerOpen(false)}
+            className="xf-menu relative !inset-auto z-10 m-3 flex h-[calc(100%-24px)] w-80 max-w-[calc(100%-24px)] !p-3"
+          />
+        </div>
+      )}
+      <MetalDefs />
       <Toaster />
       <StepUpHost />
     </div>
   );
 }
 
-function TopBar({ onMenu }: { onMenu: () => void }) {
+function TopBar({ route, onMenu }: { route: Route; onMenu: () => void }) {
   const brand = useBrand();
   const services = useServices();
   const [theme, setTheme] = useClientAreaTheme();
@@ -354,6 +330,7 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   const accounts = useAccounts();
   const activeLogin = useSessionStore((s) => s.activeLogin);
   const total = totalBalance(accounts.data, 'real');
+  const name = me.data?.name || t('Trader');
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -363,106 +340,223 @@ function TopBar({ onMenu }: { onMenu: () => void }) {
   }, [menuOpen]);
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-3 border-b border-[var(--border-default)] bg-[var(--background-primary)] px-4 sm:px-6">
-      <button
-        type="button"
-        aria-label={t('Open menu')}
-        onClick={onMenu}
-        className="rounded p-1.5 text-text-secondary hover:bg-[var(--surface-raised)] lg:hidden"
-      >
-        <Menu className="h-5 w-5" />
-      </button>
-      <a
-        href={ROUTES.dashboard}
-        onClick={useLinkClick(ROUTES.dashboard)}
-        className="flex items-center"
-      >
-        {!logoFailed ? (
-          <BrandLogo variant="compact" className="h-6 w-auto" onFail={() => setLogoFailed(true)} />
-        ) : (
-          <span className="text-base font-semibold">{brand.platformName}</span>
-        )}
-      </a>
-      <div className="ms-auto flex items-center gap-1 sm:gap-2">
+    <header className="xf-topbar sticky top-0 z-30 isolate px-3 pb-3 pt-3 sm:px-6 sm:pt-5 lg:px-8">
+      <div className="mx-auto flex w-full max-w-[1440px] items-center gap-2 sm:gap-3">
+        <button
+          type="button"
+          aria-label={t('Open menu')}
+          onClick={onMenu}
+          className="xf-icon-btn xl:hidden"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
         <a
           href={ROUTES.dashboard}
           onClick={useLinkClick(ROUTES.dashboard)}
-          className="hidden items-center gap-2 rounded px-2 py-1 text-sm hover:bg-[var(--surface-raised)] sm:flex"
-          title={t('Total balance across real accounts')}
+          className="flex h-11 items-center rounded-full px-2"
         >
-          <Wallet className="h-4 w-4 text-text-secondary" aria-hidden />
-          <span className="font-semibold tabular-nums">{formatMoney(total)}</span>
+          {!logoFailed ? (
+            <BrandLogo
+              variant="compact"
+              className="h-7 w-auto"
+              onFail={() => setLogoFailed(true)}
+            />
+          ) : (
+            <span className="font-display text-xl font-semibold">{brand.platformName}</span>
+          )}
         </a>
-        <NotificationBell />
-        <button
-          type="button"
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          aria-label={t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')}
-          className="rounded p-2 text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
-        >
-          {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </button>
-        <a
-          href={terminalUrl(activeLogin)}
-          className="hidden items-center gap-1.5 rounded bg-[var(--brand-primary)] px-3 py-1.5 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110 sm:flex"
-        >
-          {t('Trade')}
-          <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-        </a>
-        <div className="relative" onMouseDown={(event) => event.stopPropagation()}>
+        <nav aria-label={t('Client area')} className="xf-nav mx-auto hidden xl:flex">
+          {NAV.map((group) => (
+            <NavGroup key={group.title} group={group} route={route} />
+          ))}
+        </nav>
+        <div className="ms-auto flex items-center gap-2 xl:ms-0">
+          <a
+            href={ROUTES.wallet}
+            onClick={useLinkClick(ROUTES.wallet)}
+            className="hidden h-11 items-center gap-2 rounded-full bg-[var(--background-secondary)] px-4 text-sm shadow-[var(--shadow-card)] transition-transform hover:-translate-y-px md:flex"
+            title={t('Total balance across real accounts')}
+          >
+            <Wallet className="h-4 w-4 text-text-secondary" aria-hidden />
+            <span className="font-display text-[15px] font-semibold tabular-nums">
+              {formatMoney(total)}
+            </span>
+          </a>
+          <NotificationBell />
           <button
             type="button"
-            aria-haspopup="menu"
-            aria-expanded={menuOpen}
-            aria-label={t('Account menu')}
-            onClick={() => setMenuOpen((open) => !open)}
-            className="flex items-center gap-1 rounded p-1.5 text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+            aria-label={t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')}
+            className="xf-icon-btn hidden sm:inline-grid"
           >
-            <CircleUser className="h-5 w-5" />
-            <ChevronDown className="h-3 w-3" aria-hidden />
+            {theme === 'dark' ? (
+              <Sun className="h-[18px] w-[18px]" />
+            ) : (
+              <Moon className="h-[18px] w-[18px]" />
+            )}
           </button>
-          {menuOpen && (
-            <div
-              role="menu"
-              className="absolute end-0 top-10 z-50 w-64 rounded border border-[var(--border-strong)] bg-[var(--surface-overlay)] p-1 shadow-[var(--shadow-panel)]"
+          <a
+            href={terminalUrl(activeLogin)}
+            className="hidden h-11 items-center gap-2 bg-[var(--brand-primary)] ps-5 pe-1.5 text-sm text-[var(--brand-primary-contrast)] sm:flex"
+          >
+            {t('Trade')}
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-[var(--brand-primary-contrast)] text-[var(--brand-primary)]">
+              <ArrowUpRight className="h-4 w-4" aria-hidden />
+            </span>
+          </a>
+          <div className="relative" onMouseDown={(event) => event.stopPropagation()}>
+            <button
+              type="button"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label={t('Account menu')}
+              onClick={() => setMenuOpen((open) => !open)}
+              className="grid h-11 w-11 place-items-center rounded-full bg-[var(--card-inverse)] font-display text-base font-semibold text-[var(--brand-primary)] transition-transform hover:scale-105 active:scale-95"
             >
-              <div className="px-3 py-2">
-                <div className="truncate text-sm font-medium">{me.data?.name || t('Trader')}</div>
-                <div className="truncate text-2xs text-text-muted">{me.data?.email ?? ''}</div>
+              {name.trim().slice(0, 1).toUpperCase()}
+            </button>
+            {menuOpen && (
+              <div role="menu" className="xf-menu !start-auto end-0 w-72">
+                <div className="flex items-center gap-3 px-3 py-2">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--card-inverse)] font-display font-semibold text-[var(--brand-primary)]">
+                    {name.trim().slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{name}</span>
+                    <span className="block truncate text-xs text-text-muted">
+                      {me.data?.email ?? ''}
+                    </span>
+                  </span>
+                </div>
+                <div className="my-1 h-px bg-[var(--border-default)]" />
+                <MenuLink to={ROUTES.profile} icon={UserRound} onPick={() => setMenuOpen(false)}>
+                  {t('Profile')}
+                </MenuLink>
+                <MenuLink to={ROUTES.security} icon={KeyRound} onPick={() => setMenuOpen(false)}>
+                  {t('Security')}
+                </MenuLink>
+                <MenuLink
+                  to={ROUTES.verification}
+                  icon={ShieldCheck}
+                  onPick={() => setMenuOpen(false)}
+                >
+                  {t('Verification')}
+                </MenuLink>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+                  className="xf-menu__link w-full text-start sm:hidden"
+                >
+                  <span className="xf-menu__icon">
+                    {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                  </span>
+                  {t(theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme')}
+                </button>
+                <div className="my-1 h-px bg-[var(--border-default)]" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    markSignedOut();
+                    services.auth.signOut();
+                    useSessionStore.getState().reset();
+                  }}
+                  className="xf-menu__link w-full text-start"
+                >
+                  <span className="xf-menu__icon">
+                    <LogOut className="h-4 w-4" aria-hidden />
+                  </span>
+                  {t('Sign out')}
+                </button>
               </div>
-              <div className="my-1 border-t border-[var(--border-default)]" />
-              <MenuLink to={ROUTES.profile} icon={UserRound} onPick={() => setMenuOpen(false)}>
-                {t('Profile')}
-              </MenuLink>
-              <MenuLink to={ROUTES.security} icon={KeyRound} onPick={() => setMenuOpen(false)}>
-                {t('Security')}
-              </MenuLink>
-              <MenuLink
-                to={ROUTES.verification}
-                icon={ShieldCheck}
-                onPick={() => setMenuOpen(false)}
-              >
-                {t('Verification')}
-              </MenuLink>
-              <div className="my-1 border-t border-[var(--border-default)]" />
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  markSignedOut();
-                  services.auth.signOut();
-                  useSessionStore.getState().reset();
-                }}
-                className="flex w-full items-center gap-2 rounded px-3 py-1.5 text-start text-sm text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
-              >
-                <LogOut className="h-4 w-4" aria-hidden />
-                {t('Sign out')}
-              </button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
     </header>
+  );
+}
+
+/** One pill in the top navigation: a direct link, or a group that opens a menu. */
+function NavGroup({ group, route }: { group: (typeof NAV)[number]; route: Route }) {
+  const activeLogin = useSessionStore((s) => s.activeLogin);
+  const brand = useBrand();
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const hrefOf = (item: NavItem) =>
+    item.to === 'terminal' ? terminalUrl(activeLogin) : ROUTES[item.to];
+  const active = group.items.some((item) => hrefOf(item) === route);
+  const single = group.items.length === 1 ? group.items[0] : null;
+  const singleClick = useLinkClick(single ? hrefOf(single) : ROUTES.dashboard);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: MouseEvent) => {
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  useEffect(() => setOpen(false), [route]);
+
+  if (single) {
+    return (
+      <a
+        href={hrefOf(single)}
+        onClick={singleClick}
+        aria-current={active ? 'page' : undefined}
+        data-active={active ? '' : undefined}
+        className="xf-nav__item"
+      >
+        {t(single.label)}
+      </a>
+    );
+  }
+  return (
+    <div ref={boxRef} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((o) => !o)}
+        data-active={active ? '' : undefined}
+        className="xf-nav__item"
+      >
+        {t(group.title)}
+        <ChevronDown
+          className={cn('h-3.5 w-3.5 transition-transform duration-300', open && 'rotate-180')}
+          aria-hidden
+        />
+      </button>
+      {open && (
+        <div className="xf-menu">
+          {group.items.map((item) => {
+            const href = hrefOf(item);
+            return (
+              <SidebarLink
+                key={item.label}
+                href={href}
+                external={item.to === 'terminal'}
+                active={href === route}
+                icon={item.icon}
+                badge={item.badge}
+              >
+                {item.to === 'terminal' ? productName(brand.brokerName) : t(item.label)}
+              </SidebarLink>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -486,105 +580,66 @@ function MenuLink({
         onClick(event);
         onPick();
       }}
-      className="flex items-center gap-2 rounded px-3 py-1.5 text-sm text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary"
+      className="xf-menu__link"
     >
-      <Icon className="h-4 w-4" aria-hidden />
+      <span className="xf-menu__icon">
+        <Icon className="h-4 w-4" aria-hidden />
+      </span>
       {children}
     </a>
   );
 }
 
+/** The navigation drawer on screens narrower than the pill bar. */
 function Sidebar({
   route,
-  collapsed,
-  onToggleCollapsed,
+  onClose,
   className,
-  closeIcon = false,
 }: {
   route: Route;
-  collapsed: boolean;
-  onToggleCollapsed: () => void;
+  onClose: () => void;
   className?: string;
-  closeIcon?: boolean;
 }) {
   const activeLogin = useSessionStore((s) => s.activeLogin);
   const brand = useBrand();
-  const [open, setOpen] = useState<Record<string, boolean>>({});
   return (
-    <nav
-      aria-label={t('Client area')}
-      className={cn(
-        'shrink-0 flex-col border-e border-[var(--border-default)] bg-[var(--background-primary)] transition-[width]',
-        collapsed ? 'w-16' : 'w-64',
-        className,
-      )}
-    >
-      <div className="flex-1 overflow-y-auto py-3">
-        {NAV.map((group) => {
-          const isOpen = open[group.title] ?? true;
-          return (
-            <div key={group.title} className="mb-2">
-              <button
-                type="button"
-                onClick={() => setOpen((o) => ({ ...o, [group.title]: !isOpen }))}
-                aria-expanded={isOpen}
-                className={cn(
-                  'flex w-full items-center gap-3 px-4 py-2 text-sm font-medium text-text-primary hover:bg-[var(--surface-raised)]',
-                  collapsed && 'justify-center px-0',
-                )}
-                title={t(group.title)}
-              >
-                <group.icon className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden />
-                {!collapsed && <span className="flex-1 text-start">{t(group.title)}</span>}
-                {!collapsed && (
-                  <ChevronDown
-                    className={cn(
-                      'h-3.5 w-3.5 transition-transform',
-                      !isOpen && '-rotate-90 rtl:rotate-90',
-                    )}
-                    aria-hidden
-                  />
-                )}
-              </button>
-              {isOpen &&
-                group.items.map((item) => {
-                  const href = item.to === 'terminal' ? terminalUrl(activeLogin) : ROUTES[item.to];
-                  const active = href === route;
-                  return (
-                    <SidebarLink
-                      key={item.label}
-                      href={href}
-                      external={item.to === 'terminal'}
-                      active={active}
-                      collapsed={collapsed}
-                      icon={item.icon}
-                      badge={item.badge}
-                    >
-                      {item.to === 'terminal' ? productName(brand.brokerName) : t(item.label)}
-                    </SidebarLink>
-                  );
-                })}
-            </div>
-          );
-        })}
-      </div>
-      <div className="border-t border-[var(--border-default)] p-2">
+    <nav aria-label={t('Client area')} className={cn('flex-col', className)}>
+      <div className="flex items-center justify-between px-2 pb-2">
+        <BrandLogo variant="compact" className="h-6 w-auto" />
         <button
           type="button"
-          onClick={onToggleCollapsed}
-          aria-label={t(
-            closeIcon ? 'Close menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar',
-          )}
-          className="flex w-full items-center justify-center rounded p-2 text-text-secondary hover:bg-[var(--surface-raised)]"
+          onClick={onClose}
+          aria-label={t('Close menu')}
+          className="xf-icon-btn !h-10 !w-10"
         >
-          {closeIcon ? (
-            <X className="h-4 w-4" />
-          ) : collapsed ? (
-            <ChevronRight className="h-4 w-4 rtl:rotate-180" />
-          ) : (
-            <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
-          )}
+          <X className="h-4 w-4" />
         </button>
+      </div>
+      <div className="flex-1 overflow-y-auto">
+        {NAV.map((group) => (
+          <div key={group.title} className="mb-2">
+            {group.items.length > 1 && (
+              <div className="px-3 pb-1 pt-3 text-xs font-medium text-text-muted">
+                {t(group.title)}
+              </div>
+            )}
+            {group.items.map((item) => {
+              const href = item.to === 'terminal' ? terminalUrl(activeLogin) : ROUTES[item.to];
+              return (
+                <SidebarLink
+                  key={item.label}
+                  href={href}
+                  external={item.to === 'terminal'}
+                  active={href === route}
+                  icon={item.icon}
+                  badge={item.badge}
+                >
+                  {item.to === 'terminal' ? productName(brand.brokerName) : t(item.label)}
+                </SidebarLink>
+              );
+            })}
+          </div>
+        ))}
       </div>
     </nav>
   );
@@ -594,7 +649,6 @@ function SidebarLink({
   href,
   external,
   active,
-  collapsed,
   icon: Icon,
   badge,
   children,
@@ -602,7 +656,6 @@ function SidebarLink({
   href: string;
   external: boolean;
   active: boolean;
-  collapsed: boolean;
   icon: typeof Wallet;
   badge?: string;
   children: ReactNode;
@@ -613,28 +666,18 @@ function SidebarLink({
       href={href}
       onClick={external ? undefined : onClick}
       aria-current={active ? 'page' : undefined}
-      title={collapsed ? String(children) : undefined}
-      className={cn(
-        'mx-2 my-0.5 flex items-center gap-3 rounded px-3 py-2 text-sm',
-        collapsed ? 'justify-center px-0' : 'ps-11',
-        active
-          ? 'bg-[var(--surface-raised)] font-medium text-text-primary ring-1 ring-[var(--border-strong)]'
-          : 'text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary',
-      )}
+      className="xf-menu__link"
     >
-      {collapsed ? (
+      <span className="xf-menu__icon">
         <Icon className="h-4 w-4" aria-hidden />
-      ) : (
-        <>
-          <span className="flex-1">{children}</span>
-          {badge && (
-            <span className="rounded-full bg-[rgba(var(--info-rgb),0.15)] px-2 py-0.5 text-2xs font-medium text-[var(--info)]">
-              {badge}
-            </span>
-          )}
-          {external && <ExternalLink className="h-3.5 w-3.5 text-text-muted" aria-hidden />}
-        </>
+      </span>
+      <span className="flex-1">{children}</span>
+      {badge && (
+        <span className="rounded-full bg-[var(--brand-primary)] px-2 py-0.5 text-2xs font-semibold text-[var(--brand-primary-contrast)]">
+          {badge}
+        </span>
       )}
+      {external && <ArrowUpRight className="h-4 w-4 text-text-muted" aria-hidden />}
     </a>
   );
 }
@@ -653,12 +696,12 @@ function ReturnNotice({ url, onClose }: { url: string; onClose: () => void }) {
   return (
     <div
       role="status"
-      className="flex flex-wrap items-center gap-3 border-b border-[rgba(var(--info-rgb),0.35)] bg-[rgba(var(--info-rgb),0.08)] px-4 py-3 sm:px-6 lg:px-10"
+      className="mt-4 flex flex-wrap items-center gap-3 rounded-[24px] bg-[var(--background-secondary)] px-4 py-3 shadow-[var(--shadow-card)]"
     >
       <p className="flex-1 text-sm">{t('You are signed in.')}</p>
       <a
         href={url}
-        className="inline-flex items-center gap-1.5 rounded bg-[var(--brand-primary)] px-4 py-2 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
+        className="inline-flex h-10 items-center gap-1.5 bg-[var(--brand-primary)] px-5 text-sm text-[var(--brand-primary-contrast)]"
       >
         {t('Continue to {product}', { product: productName(brand.brokerName) })}
         <ExternalLink className="h-4 w-4" aria-hidden />
@@ -698,15 +741,15 @@ function VerificationBanner() {
         ? t('{step}: please send your documents again', { step })
         : t('Next step: {step} to raise your deposit limit', { step: step.toLowerCase() });
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-[rgba(var(--warning-rgb),0.35)] bg-[rgba(var(--warning-rgb),0.10)] px-4 py-3 sm:px-6 lg:px-10">
-      <span className="flex h-9 w-9 items-center justify-center rounded-full border-2 border-[rgba(var(--warning-rgb),0.6)] text-[var(--warning)]">
-        <Clock className="h-4 w-4" aria-hidden />
+    <div className="xf-rise mt-4 flex flex-wrap items-center gap-3 rounded-[24px] bg-[var(--card-inverse)] py-2.5 pe-2.5 ps-3 text-[var(--on-inverse)]">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--brand-primary)] text-[var(--brand-primary-contrast)]">
+        <ShieldCheck className="h-[18px] w-[18px]" aria-hidden />
       </span>
       <p className="flex-1 text-sm">{message}</p>
       <a
         href={ROUTES.verification}
         onClick={onVerification}
-        className="rounded bg-[var(--brand-primary)] px-4 py-2 text-sm font-medium text-[var(--brand-primary-contrast)] hover:brightness-110"
+        className="inline-flex h-10 items-center bg-[var(--brand-primary)] px-5 text-sm text-[var(--brand-primary-contrast)]"
       >
         {t(!data.profileComplete ? 'Complete' : 'Continue')}
       </a>

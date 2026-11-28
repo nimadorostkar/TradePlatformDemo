@@ -1,4 +1,7 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/urbanist';
 @import './tokens.css';
+@import './terminal.css';
 
 @tailwind base;
 @tailwind components;
@@ -19,12 +22,7 @@
     margin: 0;
     background-color: var(--background-primary);
     color: var(--text-primary);
-    font-family:
-      Inter,
-      system-ui,
-      -apple-system,
-      'Segoe UI',
-      sans-serif;
+    font-family: var(--font-sans);
     font-size: 0.875rem;
     line-height: 1.25rem;
     -webkit-font-smoothing: antialiased;
@@ -97,14 +95,17 @@
   container: favorites-panel / inline-size;
 }
 @container watchlist-panel (max-width: 279px) {
-  .watchlist-flag {
-    display: none;
+  /* The logo goes; the favourite star it carries stays, inline. */
+  .watchlist-logo {
+    display: none !important;
+  }
+  .watchlist-flag > button {
+    position: static;
+    opacity: 1;
+    box-shadow: none;
   }
   .watchlist-spread {
     display: none;
-  }
-  .watchlist-grid {
-    grid-template-columns: minmax(6ch, 1fr) auto auto;
   }
 }
 @container favorites-panel (max-width: 229px) {

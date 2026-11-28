@@ -1,5 +1,5 @@
 import { Component, Suspense, type ErrorInfo, type ReactNode } from 'react';
-import { X, GripVertical } from 'lucide-react';
+import { X } from 'lucide-react';
 import { cn } from '@/components/ui/cn';
 import { CapabilityUnavailable, ErrorState, LoadingState } from '@/components/ui/primitives';
 import { useCapability } from '@/stores/capabilities-store';
@@ -89,13 +89,16 @@ export function WidgetGroupHost({
 
   return (
     <section
-      className={cn('flex h-full min-h-0 flex-col bg-[var(--background-secondary)]', className)}
+      className={cn(
+        'flex h-full min-h-0 flex-col overflow-hidden rounded-[14px] bg-[var(--background-secondary)]',
+        className,
+      )}
       aria-label={active.title}
     >
       <div
         role="tablist"
         aria-label="Panel tabs"
-        className="flex h-7 shrink-0 items-center gap-px overflow-x-auto border-b border-[var(--border-default)] bg-[var(--background-tertiary)]"
+        className="flex h-10 shrink-0 items-center gap-0.5 overflow-x-auto border-b border-[var(--border-default)] px-1.5"
       >
         {widgets.map((widget) => {
           const isActive = widget.id === active.id;
@@ -117,24 +120,23 @@ export function WidgetGroupHost({
                 onKeyDown={(event) => handleTabKeys(event, widgets, widget.id, onActivate)}
                 onClick={() => onActivate(widget.id)}
                 className={cn(
-                  'flex h-7 items-center gap-1.5 whitespace-nowrap px-2.5 text-2xs font-medium transition-colors',
+                  'flex h-7 cursor-grab items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors active:cursor-grabbing',
                   isActive
-                    ? 'bg-[var(--background-secondary)] text-text-primary'
-                    : 'text-text-muted hover:text-text-secondary',
+                    ? 'bg-[var(--surface-raised)] text-text-primary'
+                    : 'text-text-muted hover:bg-[var(--background-tertiary)] hover:text-text-secondary',
                 )}
               >
-                <GripVertical
-                  className="h-3 w-3 opacity-0 transition-opacity group-hover:opacity-40"
+                <Icon
+                  className={cn('h-3.5 w-3.5', isActive && 'text-[var(--brand-text)]')}
                   aria-hidden
                 />
-                <Icon className="h-3 w-3" aria-hidden />
                 {widget.shortTitle ?? widget.title}
               </button>
               {!widget.systemWidget && widgets.length > 0 ? (
                 <button
                   aria-label={`Close ${widget.title}`}
                   onClick={() => onClose(widget.id)}
-                  className="hit-target mr-1 justify-center rounded text-text-muted opacity-0 transition-opacity hover:bg-[var(--surface-raised)] hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100"
+                  className="absolute -end-0.5 -top-0.5 z-10 grid h-4 w-4 place-items-center rounded-full bg-[var(--surface-overlay)] text-text-muted opacity-0 shadow transition-opacity hover:text-text-primary focus-visible:opacity-100 group-hover:opacity-100"
                 >
                   <X className="h-2.5 w-2.5" aria-hidden />
                 </button>

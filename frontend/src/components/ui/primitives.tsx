@@ -25,8 +25,8 @@ const buttonVariants = cva(
         secondary:
           'bg-[var(--surface-raised)] text-text-primary hover:bg-[var(--surface-overlay)] border border-[var(--border-default)]',
         ghost: 'text-text-secondary hover:bg-[var(--surface-raised)] hover:text-text-primary',
-        buy: 'bg-[var(--positive)] text-white hover:brightness-110',
-        sell: 'bg-[var(--negative)] text-white hover:brightness-110',
+        buy: 'bg-[var(--positive)] text-[var(--on-positive)] hover:brightness-110',
+        sell: 'bg-[var(--negative-fill)] text-white hover:brightness-110',
         danger:
           'border border-[var(--negative)] text-[var(--negative)] hover:bg-[var(--negative)] hover:text-white',
       },
@@ -50,7 +50,15 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, loading, children, disabled, ...props }, ref) => (
     <button
       ref={ref}
-      className={cn(buttonVariants({ variant, size }), className)}
+      className={cn(
+        buttonVariants({ variant, size }),
+        // Hooks for the client area's design-system layer (client-area/xfiv.css).
+        'xf-btn',
+        `xf-btn--${variant ?? 'secondary'}`,
+        (size === 'lg' || size === 'md') && 'xf-btn--lg',
+        size === 'xs' && 'xf-btn--xs',
+        className,
+      )}
       disabled={disabled || loading}
       {...props}
     >
@@ -66,7 +74,7 @@ export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputE
     <input
       ref={ref}
       className={cn(
-        'h-7 w-full rounded border border-[var(--border-default)] bg-[var(--background-tertiary)] px-2 text-xs text-text-primary',
+        'xf-input h-7 w-full rounded border border-[var(--border-default)] bg-[var(--background-tertiary)] px-2 text-xs text-text-primary',
         // The same 2px ring the Button shows: a border-colour change alone is
         // the one focus indicator the report flagged as invisible (MED-12).
         'placeholder:text-text-muted focus-visible:border-[var(--focus-ring)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--focus-ring)]',
@@ -98,7 +106,7 @@ export function Field({
   const describedBy = error ? `${htmlFor}-error` : hint ? `${htmlFor}-hint` : undefined;
   return (
     <div className={cn('space-y-1', className)}>
-      <label htmlFor={htmlFor} className="block text-2xs font-medium text-text-secondary">
+      <label htmlFor={htmlFor} className="xf-label block text-2xs font-medium text-text-secondary">
         {label}
       </label>
       {children}
@@ -193,7 +201,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded px-1.5 py-0.5 text-2xs font-medium',
+        'inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium',
         tones[tone],
         className,
       )}
